@@ -345,3 +345,16 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
 - 通用补丁验证使用 LineageOS lineage-23.2 的 `98a7970af93b` 和 AArch64 GCC 14。8 个驱动对象、binder.o、binder_alloc.o 和 signal.o 编译及局部链接通过。另在 `4238ee49a84b` 的三个目标文件上通过 git apply --check。以上仅覆盖组件，不代表各 ROM 的整包编译或真机测试。
 - 专用配置补齐 MEMCG_SWAP、CPUSETS、MACVLAN，保留原有配置合并顺序。
 - 补充 Linux 4.19 的 CONFIG_NF_CT_NETLINK。启用 DroidSpaces 时，在 olddefconfig 后检查实际配置。缺少启动必需的命名空间会中止构建，非特权容器、资源限制、网络和可选防火墙的缺项会产生警告。运行期仍需用 droidspaces check 验证。
+
+### 2026-12-19 · 全量上游同步（SUSFS 9cf4a5c + HybridMount dev + NoMount v2.4.0）
+
+- **SUSFS（JackA1ltman/NonGKI_Kernel_Build_2nd `9cf4a5c`，合入 `simonpunk/susfs4ksu@cfa08c38`）**：
+  - `fs/susfs.c`：`g` → `susfs_fsnotify_group`，`g_watch` → `susfs_watch_dir_data_media_0`（消除泛化符号名冲突）。
+  - `scripts/kallsyms.c`：编译期符号隐藏表移除过宽的 `"g"`，补齐约 50 个新版 KSU/SUSFS 符号（含 `susfs_fsnotify_group`、`susfs_watch_dir_data_media_0`、`ksu_uid_policy_*`、`susfs_sus_kstat_*`、`susfs_open_redirect_*` 等）。
+  - 验证：标准版与 Trop 版补丁均通过 `git apply --stat`、LOS 23.2 源码试打、`#if/#endif` 配平检查及 `scripts/kallsyms.c` 宿主 `gcc -fsyntax-only` 检查。
+- **Hybrid Mount VFS（`Hybrid-Mount/meta-hybrid_mount` `dev@f98a2dc`，2026-12-17）**：
+  - 同步 `hybridmount.{c,h}`：新增 `native_path` / `native_identity`（隔离原目标路径与模块目录，UID 拦截时回退原路径）及 EXT4/F2FS 只读共享 `read_file` 缓存；保留本地 in-tree `fs/hybridmount/Makefile` 与各树接线 hunk。
+- **NoMount VFS（`maxsteeel/nomount` `dev@1cc85ff` / tag `v2.4.0`，2026-12-18）**：
+  - 工作流动态拉取 `dev/kernel/setup.sh`，自动检出最新 tag `v2.4.0`（`NOMOUNT_BASE_VERSION="24"`，线协议日志自动输出 `v24 -> v2.4.x`）；同步更新工作流注释。
+- **其余组件核对（均已是最新，无需补丁变更）**：
+  - DroidSpaces v7.6.0（`0595f96`）、ReKernel-X v1.6（`8c21731`）、Baseband-guard（`48d9fde`，动态 `setup.sh`）、SUSFS-LKM（`Hotsteel2901/susfs4ksu-lkm` `legacy@0b197bf`）、rsuntk/KernelSU（`078583b`）、BakaSU（`07ca95c`，7 钩子契约不变）、SukiSU-Nova（`c776d8a`，动态克隆 `builtin`）。
