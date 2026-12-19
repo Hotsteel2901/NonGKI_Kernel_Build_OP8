@@ -1,4 +1,5 @@
 name: 'Patch ReKernel-X for Kernel.'
+description: Wire the ReKernel-X built-in driver into the kernel build.
 
 runs:
   using: 'composite'
