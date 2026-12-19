@@ -7,7 +7,7 @@
 
 | 组件 | 说明 |
 |---|---|
-| KernelSU (backslashxx) | **[backslashxx/KernelSU](https://github.com/backslashxx/KernelSU)** master, 固定 `4e6e9ff`。该分支**上游不支持 SUSFS**, 内核侧是**本仓库手写的桥接**, 不是 BakaSU 的官方 inline hook 那套。 |
+| KernelSU (rsuntk) | **[rsuntk/KernelSU](https://github.com/rsuntk/KernelSU)** master, 固定 `078583b`（原 `backslashxx/KernelSU` 已删除并迁移至此）。该分支**上游不支持 SUSFS**, 内核侧是**本仓库手写的桥接**, 不是 BakaSU 的官方 inline hook 那套。 |
 | SUSFS v2.4.0 | 官方 gki v2.4.0 + JackA1ltman 实证的 4.19 适配 (i_state 标志位 / p->state=0 / 旧 fsnotify API) |
 | Hybrid Mount VFS | `fs/hybridmount` 4.19 内置移植 (keyring 魔数 `"hm1"`), **默认开启** |
 | NoMount VFS | `fs/nomount` 内置集成, 走上游 `kernel/setup.sh` (keyring 魔数 `"NOMOUNT"`), 默认关闭 |
@@ -125,7 +125,7 @@
 - `KERNEL_SOURCE/Branch`: LineageOS 官方仓库 `lineage-23.2`
 - `MERGE_CONFIG_FILES: vendor/oplus.config` — **必须保留** (schgm-flash.c 需要 CONFIG_OPLUS_SM8250_CHARGER)
 - `VFS_HYBRIDMOUNT / VFS_NOMOUNT` — 互斥, 详见上一节
-- `KERNELSU_AUTO_FORK: xxksu` + `KERNELSU_PIN: 4e6e9ff` — 取 backslashxx/KernelSU 并**钉在该 SHA**
+- `KERNELSU_AUTO_FORK: rsuntk` + `KERNELSU_PIN: 078583b` — 取 rsuntk/KernelSU 并**钉在该 SHA**
   (手写补丁就是按它对齐的, 不钉的话补丁和源码树会对不上)
 - dtb: 构建后自定义步骤拼接 `kona.dtb + kona-v2.dtb + kona-v2.1.dtb` → `dtb.img` (与官方 DTB_SZ 一致)
 - dtbo: 不打包 (NEED_DTBO=false, 沿用系统分区的 dtbo)
