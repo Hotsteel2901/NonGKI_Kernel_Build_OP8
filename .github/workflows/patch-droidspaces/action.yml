@@ -1,4 +1,5 @@
 name: 'Patch Droidspaces for Kernel.'
+description: Prepare the non-GKI container configuration and compatibility fixes.
 
 runs:
   using: 'composite'
@@ -9,6 +10,9 @@ runs:
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
           cp /tmp/Patches/Droidspaces/droidspaces.config ./arch/"${{ env.KERNEL_ARCH }}"/configs/
+          if [[ "$DROIDSPACES_FIREWALL" == "true" ]]; then
+            cat /tmp/Patches/Droidspaces/firewall.config >> ./arch/"${{ env.KERNEL_ARCH }}"/configs/droidspaces.config
+          fi
 
           cgroup_patch(){
             cp /tmp/Patches/Droidspaces/fix_restore_cgroup_file_prefix_handling.cocci ./

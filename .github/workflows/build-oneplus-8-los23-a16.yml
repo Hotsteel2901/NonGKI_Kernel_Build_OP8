@@ -72,6 +72,7 @@ on:
         default: false
 
 env:
+  DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
   # Device env
   DEVICE_NAME : "oneplus_8"
   DEVICE_CODENAME : "instantnoodle"
@@ -105,9 +106,9 @@ env:
   DEFCONFIG_ORIGIN_IMAGE: ""
   DEFCONFIG_FROM_BOOT: false
 
-  # SukiSU-Nova 官方实际仓库位于 git.zako.shirkneko.top:20004/shirkneko/SukiSU (builtin)
+  # SukiSU-Nova 官方实际仓库位于 git.nya.shirkneko.top:20003/shirkneko/SukiSU (builtin)
   # 上游 setup.sh 里的 clone URL 为网页链接非 .git，故使用 manual 模式直接 git clone
-  KERNELSU_SOURCE : "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
+  KERNELSU_SOURCE : "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU.git"
   KERNELSU_BRANCH : "builtin"
 
   KERNELSU_AUTO_GET : "false"
@@ -188,9 +189,9 @@ env:
   KPM_KPATCH_NEXT: "false"
   # ⚠️ 切勿使用 SukiSU-Ultra/SukiSU_patch/kpm/patch_linux（自 2026-10-18 起内置 kpimg 为空 0x10 字节，
   #    修补后内核入口跳到全 0 空区，一进第一屏即重启进 9008；见 SukiSU_patch#15）。
-  #    改用 zako 站 SukiSU_KernelPatch_patch kpm-ci 的 kptools-linux + 独立 kpimg 显式修补。
-  KPM_PATCH_SOURCE: "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_KernelPatch_patch/releases/download/kpm-ci/kptools-linux"
-  KPM_KPIMG_SOURCE: "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_KernelPatch_patch/releases/download/kpm-ci/kpimg"
+  #    改用自建 Forgejo 的 SukiSU_KernelPatch_patch kpm-ci 的 kptools-linux + 独立 kpimg 显式修补。
+  KPM_PATCH_SOURCE: "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU_KernelPatch_patch/releases/download/kpm-ci/kptools-linux"
+  KPM_KPIMG_SOURCE: "https://git.nya.shirkneko.top:20003/shirkneko/SukiSU_KernelPatch_patch/releases/download/kpm-ci/kpimg"
 
   BASEBAND_GUARD_ENABLE: "true"
   BASEBAND_GUARD_BOOT: "false"

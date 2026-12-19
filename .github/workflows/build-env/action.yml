@@ -1,4 +1,5 @@
 name: 'Set up the system environment for compilation.'
+description: Install the toolchain and stage the build files.
 
 runs:
   using: 'composite'
