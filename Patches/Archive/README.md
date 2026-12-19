@@ -454,3 +454,11 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
   - 工作流动态拉取 `dev/kernel/setup.sh`，自动检出最新 tag `v2.4.0`（`NOMOUNT_BASE_VERSION="24"`，线协议日志自动输出 `v24 -> v2.4.x`）；同步更新工作流注释。
 - **其余组件核对（均已是最新，无需补丁变更）**：
   - DroidSpaces v7.6.0（`0595f96`）、ReKernel-X v1.6（`8c21731`）、Baseband-guard（`48d9fde`，动态 `setup.sh`）、SUSFS-LKM（`Hotsteel2901/susfs4ksu-lkm` `legacy@0b197bf`）、rsuntk/KernelSU（`078583b`）、BakaSU（`07ca95c`，7 钩子契约不变）、SukiSU-Nova（`c776d8a`，动态克隆 `builtin`）。
+
+### 2026-12-19 · Pure 分支升级 HotSPatch2 (v2.0)
+
+- 原 `HotSPatch1/` 按留档纪律归档至 `Patches/Archive/HotSPatch1/`，新建 `HotSPatch2/`（v2.0.0）并切换 `PACK_METHOD: "HotSPatch2"`。
+- **通用性升级**：boot header 支持由 v0/v1/v2 扩展至 **v0/v1/v2/v3/v4**（Non-GKI & GKI 通用），新增 `--inspect` 深度体检（解码 Android OS 版本与安全补丁日期）、可选 `--dtb` 替换与 v4 `boot_signature` 清理。
+- **安全性升级**：自动在 `backup/` 留存带时间戳与 SHA256 前缀的原始镜像备份；强校验内核魔数（拒绝 DTB / boot.img / ZIP / 过小文件）；原子写入临时文件并通过自校验后再替换最终产物；新增分区尺寸超限预警。
+- **Magisk / APatch 官方流程集成**：自动扫描同目录 `.apk`，通过 ZIP 结构识别官方 Magisk（含版本号）与 APatch APK，交互菜单或 `--root` 参数选择；严格调用 APK 内自带的官方 `assets/boot_patch.sh`（APatch 强制按官方规范校验 8~63 位字母+数字 SuperKey）；若宿主平台无法直接运行 Android ELF，支持通过已连接 ADB 在手机端 `/data/local/tmp` 执行官方脚本并拉回成品，或安全回退到纯净替换镜像。
+- **协议**：新增 `HotSPatch2/LICENSE`（**HHG 自由软件协议 v1.0 / HHG Free Software License v1.0**，协议签署人：**HHG**），随 `*-HotSPatch2.zip` 一同打包分发。

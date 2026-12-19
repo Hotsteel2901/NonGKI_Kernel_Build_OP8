@@ -105,7 +105,7 @@ env:
   # Other env
   PYTHON_VERSION: "3"
 
-  PACK_METHOD: "HotSPatch1"
+  PACK_METHOD: "HotSPatch2"
   PACK_KMODULES: "false"
 
   KERNELSU_METHOD: "shell"

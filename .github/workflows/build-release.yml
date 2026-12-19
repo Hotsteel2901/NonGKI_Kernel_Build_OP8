@@ -70,7 +70,7 @@ jobs:
       REPO_NAME: NonGKI_Kernel_Build_OP8
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # 包格式：仅用于 release 文案里的「Build info」区块，和实际打包保持一致。
-      PACK_METHOD: "HotSPatch1"
+      PACK_METHOD: "HotSPatch2"
       # Release 标题格式：分支（管理器/形态） + 时间。
       # Pure 分支不含任何 root 实现，所以标题不写 BakaSU。
       # 时间由 ${TIME} 在运行时拼接，这里只写前缀部分。
@@ -80,7 +80,7 @@ jobs:
 
         | Device | Codename | Kernel | System | Android | Package | Root | SuSFS | Re:Kernel | BBG | DroidSpace |
         |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19 (`lineage-23.2`) | LineageOS 23.2 / AOSP-based | 16 | **HotSPatch1** | none (patch it yourself) | — | ✓ | ✓ | ✓ |
+        | OnePlus 8 | instantnoodle | 4.19 (`lineage-23.2`) | LineageOS 23.2 / AOSP-based | 16 | **HotSPatch2** | none (patch it yourself) | — | ✓ | ✓ | ✓ |
 
         **What is inside**
 
@@ -92,7 +92,7 @@ jobs:
 
         #### This is NOT an AnyKernel3 zip
 
-        `HotSPatch1` is a self-contained tool that swaps the kernel inside **your own** `boot.img` on a PC. It does not run in recovery.
+        `HotSPatch2` is a self-contained tool that swaps the kernel inside **your own** `boot.img` on a PC. It does not run in recovery.
 
         #### Installation
 
@@ -132,7 +132,7 @@ jobs:
 
         | 设备 | 代号 | 内核 | 系统 | Android | 包格式 | Root | SuSFS | Re:Kernel | BBG | DroidSpace |
         |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19（`lineage-23.2`） | LineageOS 23.2 / 类原生 | 16 | **HotSPatch1** | 无（自行修补） | — | ✓ | ✓ | ✓ |
+        | OnePlus 8 | instantnoodle | 4.19（`lineage-23.2`） | LineageOS 23.2 / 类原生 | 16 | **HotSPatch2** | 无（自行修补） | — | ✓ | ✓ | ✓ |
 
         **包含内容**
 
@@ -144,7 +144,7 @@ jobs:
 
         #### 这不是 AnyKernel3 刷机包
 
-        `HotSPatch1` 是一个在电脑上运行的独立工具：把你**自己的** `boot.img` 里的内核换成包内的新内核。它不在 recovery 里刷。
+        `HotSPatch2` 是一个在电脑上运行的独立工具：把你**自己的** `boot.img` 里的内核换成包内的新内核。它不在 recovery 里刷。
 
         #### 安装说明
 

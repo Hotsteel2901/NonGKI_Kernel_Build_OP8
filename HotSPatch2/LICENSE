@@ -1,0 +1,73 @@
+========================================================================
+                     HHG 自由软件协议 (v1.0)
+                   HHG Free Software License (v1.0)
+========================================================================
+
+版权所有 (c) 2026 HHG
+协议签署人 / Signatory: HHG
+生效日期 / Effective Date: 2026-12-19
+
+------------------------------------------------------------------------
+一、自由授权条款（中文）
+------------------------------------------------------------------------
+本软件及其相关文档（以下简称“本软件”）依据本自由协议向全球任何个人与
+组织免费、不可撤销地授予以下权利，无需支付任何费用：
+
+1. 使用自由：可出于任何目的（包括个人、学习、研究与商业用途）运行和使用
+   本软件。
+2. 研究与修改自由：可自由阅读源代码、学习其工作原理，并按需修改、扩展或
+   重构本软件。
+3. 传播与再分发自由：可自由复制、发布、传播、合并、再许可或出售本软件的
+   原版及衍生作品。
+
+唯一条件：
+- 在再分发本软件的全部或实质性部分时，须保留上述版权声明、签署人署名
+  （HHG）及本协议全文（或清晰的协议来源说明）。
+
+免责声明：
+本软件按“现状”（AS IS）提供，不附带任何明示或暗示的担保，包括但不限于
+适销性、特定用途适用性及非侵权性担保。在任何情况下，协议签署人（HHG）
+及任何贡献者均不对因使用、修改或无法使用本软件（包括刷写设备镜像所产生
+的风险）而导致的任何直接、间接、偶然、特殊或后果性损害承担责任。
+
+第三方组件声明：
+当用户自行放置第三方 APK（如 Magisk、APatch）并调用其内置官方脚本与
+二进制工具进行修补时，相关第三方组件仍受其各自原有开源协议约束，不适用
+本协议对其重新授权。
+
+------------------------------------------------------------------------
+二、Free Software License Terms (English)
+------------------------------------------------------------------------
+Copyright (c) 2026 HHG
+Signatory: HHG
+Effective Date: 2026-12-19
+
+Permission is hereby granted, free of charge and irrevocably, to any
+person or organization obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, study,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following single condition:
+
+The above copyright notice, signatory attribution (HHG), and this
+permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE SIGNATORY (HHG) OR ANY CONTRIBUTORS BE LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE, INCLUDING ANY
+RISKS ASSOCIATED WITH FLASHING DEVICE BOOT IMAGES.
+
+Third-Party Notice:
+When users supply third-party APKs (such as Magisk or APatch) to invoke
+their official embedded patching scripts and binaries, those third-party
+components remain governed by their respective original licenses.
+
+========================================================================
+协议签署人 / Signed by: HHG
+========================================================================

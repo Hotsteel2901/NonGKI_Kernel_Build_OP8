@@ -22,9 +22,9 @@ Magisk / Apatch 预置），用于你自己用 Apatch、Magisk 等工具事后�
 VFS 两个后端**互斥**：它们劫持同一层 VFS 且 keyring 协议不兼容，同时开启会让元模块
 握手失败甚至崩溃。构建开头有校验，开启多个直接 fail。
 
-## 产物：HotSPatch1（不是 AnyKernel3）
+## 产物：HotSPatch2（不是 AnyKernel3）
 
-Pure 分支的构建产物是 **HotSPatch1** 压缩包，用于在电脑上把新内核替换进你自己的
+Pure 分支的构建产物是 **HotSPatch2** 压缩包，用于在电脑上把新内核替换进你自己的
 `boot.img`，而不是 recovery 刷机包。
 
 解压后的结构：
@@ -35,6 +35,7 @@ boot_patch.py   替换逻辑（纯 Python 标准库，无第三方依赖）
 patch.sh        Linux / macOS 启动脚本
 patch.bat       Windows 启动脚本
 README.txt      包内使用说明
+LICENSE         HHG 自由软件协议 v1.0（签署人: HHG）
 ```
 
 使用步骤：
@@ -53,7 +54,9 @@ fastboot reboot
 
 细节与限制：
 
-- 支持 Android boot header **v0 / v1 / v2**（OP8 为 v2）；v3 / v4（GKI）会明确报错，不会产出坏包；
+- 通用支持 Android boot header **v0 / v1 / v2 / v3 / v4**（Non-GKI 与 GKI 通用），自动识别 OS 版本与安全补丁日期，可选 `--dtb` 替换；
+- 自动识别同目录官方 **Magisk / APatch APK**，交互菜单或 CLI 选择修补方式，严格执行 APK 内官方 `boot_patch.sh`（宿主不兼容时支持 ADB 机端官方修补或安全回退）；
+- 内置自动时间戳备份（`backup/`）、错误内核拦截、原子写入与写入后自检；协议为 **HHG 自由软件协议 v1.0**（签署人: HHG）；
 - 只替换 kernel 段，ramdisk / second / recovery_dtbo / dtb / cmdline / 地址字段原样保留，
   按原 `page_size` 重新对齐并重算 header 的 SHA1 id；
 - 原镜像若带 AVB footer 会被剥离（改 kernel 后原签名必然失效）；
@@ -65,7 +68,7 @@ fastboot reboot
 1. Fork 本仓库，切到 `Pure` 分支；
 2. **Settings → Actions → General → Workflow permissions** 选 `Read and write permissions`；
 3. **Actions → Build Kernel → Run workflow**，按需勾选 VFS 后端（HybridMount / NoMount，二选一）；
-4. 构建完成后在 **Artifacts** 下载 `*-HotSPatch1.zip`。
+4. 构建完成后在 **Artifacts** 下载 `*-HotSPatch2.zip`。
 
 本地构建（非 Actions）需要 x86_64、内存 ≥ 8G；手机本体构建严禁 `-j8`。
 
@@ -75,7 +78,7 @@ fastboot reboot
 |---|---|---|
 | `KERNEL_SOURCE` / `KERNEL_BRANCH` | LineageOS `android_kernel_oneplus_sm8250` / `lineage-23.2` | 始终跟随最新 tip，不 pin |
 | `DEFCONFIG_NAME` | `vendor/kona-perf_defconfig` | 另合并 `vendor/oplus.config`（`schgm-flash.c` 需要） |
-| `PACK_METHOD` | `HotSPatch1` | 由 `pack-process` 组装工具包 |
+| `PACK_METHOD` | `HotSPatch2` | 由 `pack-process` 组装工具包 |
 | `KERNELSU_ENABLE` | `false` | 关掉 build-ready 里的 KSU 安装与 defconfig 写入 |
 | `VFS_HYBRIDMOUNT` / `VFS_NOMOUNT` | `true` / `false` | 互斥，实际值来自 workflow 输入 |
 | `BASEBAND_GUARD_ENABLE` | `true` | BBG LSM |
@@ -97,7 +100,7 @@ tag 格式 `<分支名>-v<版本>-<unix 时间戳>`，指向**本次实际编译
 | `KSU` | backslashxx/KernelSU + **手写 SUSFS 桥接** | AnyKernel3 |
 | `ReSuki_Luk` | BakaSU + NoMount（luk 树适配） | AnyKernel3 |
 | `crdroid_Resuki` | BakaSU（crdroid 树，分 stage 构建） | AnyKernel3 |
-| **`Pure`** | **无** | **HotSPatch1** |
+| **`Pure`** | **无** | **HotSPatch2** |
 
 ## 已知限制
 

@@ -25,9 +25,9 @@ whatever you prefer.
 The two VFS backends are **mutually exclusive**: they hijack the same VFS layer with
 incompatible keyring protocols. The build validates this up front and fails if both are on.
 
-## Artifact: HotSPatch1 (not AnyKernel3)
+## Artifact: HotSPatch2 (not AnyKernel3)
 
-`Pure` produces a **HotSPatch1** archive that replaces the kernel inside *your* `boot.img`
+`Pure` produces a **HotSPatch2** archive that replaces the kernel inside *your* `boot.img`
 on a PC — it is not a recovery flashable zip.
 
 Layout after extraction:
@@ -72,7 +72,7 @@ Details and limits:
 1. Fork this repo and check out `Pure`;
 2. **Settings → Actions → General → Workflow permissions** → `Read and write permissions`;
 3. **Actions → Build Kernel → Run workflow**, pick one VFS backend (HybridMount / NoMount);
-4. Download `*-HotSPatch1.zip` from the run artifacts.
+4. Download `*-HotSPatch2.zip` from the run artifacts.
 
 Local builds need x86_64 and ≥ 8 GB RAM; never `-j8` when building on the phone itself.
 
@@ -82,7 +82,7 @@ Local builds need x86_64 and ≥ 8 GB RAM; never `-j8` when building on the phon
 |---|---|---|
 | `KERNEL_SOURCE` / `KERNEL_BRANCH` | LineageOS `android_kernel_oneplus_sm8250` / `lineage-23.2` | always tracks the latest tip |
 | `DEFCONFIG_NAME` | `vendor/kona-perf_defconfig` | merged with `vendor/oplus.config` (`schgm-flash.c` needs it) |
-| `PACK_METHOD` | `HotSPatch1` | assembled by `pack-process` |
+| `PACK_METHOD` | `HotSPatch2` | assembled by `pack-process` |
 | `KERNELSU_ENABLE` | `false` | disables the KSU install and defconfig writes in `build-ready` |
 | `VFS_HYBRIDMOUNT` / `VFS_NOMOUNT` | `true` / `false` | exclusive, driven by workflow inputs |
 | `BASEBAND_GUARD_ENABLE` | `true` | BBG LSM |
@@ -105,7 +105,7 @@ Tags are `<branch>-v<version>-<unix-ts>` and point at the commit that was actual
 | `KSU` | backslashxx/KernelSU + **hand-written SUSFS bridge** | AnyKernel3 |
 | `ReSuki_Luk` | BakaSU + NoMount (luk tree) | AnyKernel3 |
 | `crdroid_Resuki` | BakaSU (crdroid tree, staged builds) | AnyKernel3 |
-| **`Pure`** | **none** | **HotSPatch1** |
+| **`Pure`** | **none** | **HotSPatch2** |
 
 ## Known limits
 

@@ -4,8 +4,8 @@ description: Upload kernel build artifacts.
 runs:
   using: 'composite'
   steps:
-      - name: Upload Build Artifacts For Anykernel3 / HotSPatch1
-        if: env.PACK_METHOD == 'Anykernel3' || env.PACK_METHOD == 'HotSPatch1'
+      - name: Upload Build Artifacts For Anykernel3 / HotSPatch2
+        if: env.PACK_METHOD == 'Anykernel3' || env.PACK_METHOD == 'HotSPatch2'
         uses: actions/upload-artifact@v7
         with:
           name: Kernel-${{ env.PACK_NAME }}
