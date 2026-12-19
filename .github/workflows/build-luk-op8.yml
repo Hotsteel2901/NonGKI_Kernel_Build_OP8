@@ -422,6 +422,9 @@ jobs:
               arch/arm64/configs/droidspaces.config
           fi
           make O=out $MAKE_OPTS $TOPTS CC="ccache clang" olddefconfig
+          if [ "${{ inputs.enable_droidspaces }}" = "true" ]; then
+            bash ../Patches/Droidspaces/check-config.sh out/.config
+          fi
 
           # ---- 原厂三态一致性校验 (防止 merge_config 静默覆盖 luk 原厂值) ----
           # susfs.config 在 oplus.config 之后合并, 若其中出现同名 CONFIG_x=...,
