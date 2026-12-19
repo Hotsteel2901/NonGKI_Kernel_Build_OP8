@@ -1,4 +1,5 @@
 name: 'Patch Baseband Guard for Kernel.'
+description: Configure partition write protection.
 
 runs:
   using: 'composite'
