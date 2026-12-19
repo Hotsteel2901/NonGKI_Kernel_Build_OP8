@@ -449,7 +449,7 @@ jobs:
           # 这里**不 pin**：跟随上游 dev 头，和元模块的 update.json 一起走最新
           # （元模块跟 release，驱动跟 dev，二者协议号由上游保证一致）。
           # 代价是驱动可能比模块新一两天，所以下面把实际线协议号打进日志，
-          # 出问题第一眼就能对上：v2.3.0 元模块 <-> NOMOUNT_BASE_VERSION "23"。
+          # 出问题第一眼就能对上：v2.4.0 元模块 <-> NOMOUNT_BASE_VERSION "24"。
           #
           # 先落盘再执行，不用 `curl | bash`：管道里 curl 失败（404 / 网络抖动）
           # 时 bash 会拿到空输入并正常退出 0，整条集成静默失败，最后只看到一堆
@@ -468,7 +468,7 @@ jobs:
           grep -q "nomount" fs/Makefile || { echo "[-] fs/Makefile not wired"; false; }
           grep -q "fs/nomount/Kconfig" fs/Kconfig || { echo "[-] fs/Kconfig not wired"; false; }
           echo "[+] NoMount VFS subsystem patched (built-in, $(readlink fs/nomount))."
-          # 线协议版本：v21 -> v2.1.x、v22 -> v2.2.x、v23 -> v2.3.x。
+          # 线协议版本：v21 -> v2.1.x、v22 -> v2.2.x、v23 -> v2.3.x、v24 -> v2.4.x。
           # 驱动与元模块协议号不一致时的表现是「能装、能开机、规则一条都加载
           # 不了」（WebUI 报 nm_load_status=123），编译期毫无提示，所以必须打出来。
           NM_PROTO=$(grep -oP 'NOMOUNT_BASE_VERSION\s+"\K[0-9]+' fs/nomount/nomount.h || echo '?')
