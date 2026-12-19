@@ -344,3 +344,4 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
 - [DroidSpaces v7.6.0](https://github.com/ravindu644/Droidspaces-OSS/blob/0595f961392fe755ef0da6dacc592064d41cc3a7/Documentation/Kernel-Configuration.md) 的 Non-GKI 基础选项与通用配置一致。可选防火墙片段通过仓库变量 `DROIDSPACES_FIREWALL=true` 开启，仅在配置 DroidSpaces 时合并。4.19 测试树没有旧 ULOG，片段采用 NFLOG。核对时应检查 olddefconfig 后的 .config，部分通用名称在具体内核版本上会被丢弃。
 - 通用补丁验证使用 LineageOS lineage-23.2 的 `98a7970af93b` 和 AArch64 GCC 14。8 个驱动对象、binder.o、binder_alloc.o 和 signal.o 编译及局部链接通过。另在 `4238ee49a84b` 的三个目标文件上通过 git apply --check。以上仅覆盖组件，不代表各 ROM 的整包编译或真机测试。
 - 专用配置补齐 MEMCG_SWAP、CPUSETS、MACVLAN，保留原有配置合并顺序。
+- 补充 Linux 4.19 的 CONFIG_NF_CT_NETLINK。启用 DroidSpaces 时，在 olddefconfig 后检查实际配置。缺少启动必需的命名空间会中止构建，非特权容器、资源限制、网络和可选防火墙的缺项会产生警告。运行期仍需用 droidspaces check 验证。

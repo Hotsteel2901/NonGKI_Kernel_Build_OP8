@@ -934,6 +934,7 @@ jobs:
           fi
           make O=out $MAKE_OPTS CC="ccache clang" CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          bash ../Patches/Droidspaces/check-config.sh out/.config
           # pipefail: 否则 make 失败被 tee 的 0 掩盖，报错会漂到后面的步骤
           set -o pipefail
           make -j$(nproc) O=out $MAKE_OPTS CC="ccache clang" CLANG_TRIPLE=aarch64-linux-gnu- \
