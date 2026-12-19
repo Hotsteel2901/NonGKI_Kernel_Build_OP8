@@ -1,4 +1,5 @@
 name: 'Patch SuSFS for Kernel.'
+description: Apply the selected filesystem compatibility patch.
 
 runs:
   using: 'composite'
