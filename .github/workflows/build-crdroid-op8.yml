@@ -56,6 +56,7 @@ on:
         default: false
 
 env:
+  DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
   DEVICE_NAME: "oneplus_8"
   DEVICE_CODENAME: "instantnoodle"
 
@@ -887,6 +888,9 @@ jobs:
         run: |
           cd device_kernel
           cp ../Patches/crdroid/droidspaces.config arch/arm64/configs/
+          if [[ "$DROIDSPACES_FIREWALL" == "true" ]]; then
+            cat ../Patches/Droidspaces/firewall.config >> arch/arm64/configs/droidspaces.config
+          fi
           cp ../Patches/crdroid/fix_restore_cgroup_file_prefix_handling.cocci ./
           if ! grep -q "kernfs_create_link" kernel/cgroup/cgroup.c; then
             spatch --sp-file fix_restore_cgroup_file_prefix_handling.cocci \

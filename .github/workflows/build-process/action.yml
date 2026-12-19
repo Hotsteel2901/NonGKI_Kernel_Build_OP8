@@ -1,4 +1,5 @@
 name: 'Execute the compilation process.'
+description: Build the kernel and collect diagnostics.
 
 runs:
   using: 'composite'

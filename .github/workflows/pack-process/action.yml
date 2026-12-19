@@ -1,4 +1,5 @@
 name: 'Pack Process.'
+description: Package the kernel using the selected format.
 
 runs:
   using: 'composite'
