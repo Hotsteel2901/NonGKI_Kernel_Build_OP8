@@ -1,5 +1,5 @@
 diff --git a/drivers/android/binder.c b/drivers/android/binder.c
-index 1eb251a3c..8a07e2b83 100644
+index 2bc6fa8e3..512829d3b 100644
 --- a/drivers/android/binder.c
 +++ b/drivers/android/binder.c
 @@ -83,6 +83,9 @@
@@ -12,7 +12,7 @@ index 1eb251a3c..8a07e2b83 100644
  
  static HLIST_HEAD(binder_deferred_list);
  static DEFINE_MUTEX(binder_deferred_lock);
-@@ -2947,6 +2950,109 @@ static int binder_fixup_parent(struct binder_transaction *t,
+@@ -2964,6 +2967,109 @@ static int binder_fixup_parent(struct binder_transaction *t,
  	return 0;
  }
  
@@ -47,7 +47,7 @@ index 1eb251a3c..8a07e2b83 100644
 +static bool rkx_parse_interface_token(struct binder_proc *proc,
 +	struct binder_buffer *buffer, char *rpc_name, size_t rpc_name_size)
 +{
-+	u8 hdr[INTERFACETOKEN_BUFF_SIZE];
++	u8 hdr[RKX_INTERFACETOKEN_BUFF_SIZE];
 +	size_t copy_size;
 +	size_t i = 0, j;
 +	char *p;
@@ -56,7 +56,7 @@ index 1eb251a3c..8a07e2b83 100644
 +		return false;
 +
 +	rpc_name[0] = '\0';
-+	if (buffer->data_size <= PARCEL_OFFSET)
++	if (buffer->data_size <= RKX_PARCEL_OFFSET)
 +		return false;
 +
 +	copy_size = buffer->data_size;
@@ -65,8 +65,8 @@ index 1eb251a3c..8a07e2b83 100644
 +
 +	binder_alloc_copy_from_buffer(&proc->alloc, hdr, buffer, 0, copy_size);
 +
-+	p = (char *)hdr + PARCEL_OFFSET;
-+	j = PARCEL_OFFSET + 1;
++	p = (char *)hdr + RKX_PARCEL_OFFSET;
++	j = RKX_PARCEL_OFFSET + 1;
 +	while (i + 1 < rpc_name_size && j < copy_size && *p != '\0') {
 +		rpc_name[i++] = *p;
 +		j += 2;
@@ -122,7 +122,7 @@ index 1eb251a3c..8a07e2b83 100644
  /**
   * binder_proc_transaction() - sends a transaction to a process and wakes it up
   * @t:		transaction to send
-@@ -2973,6 +3079,9 @@ static int binder_proc_transaction(struct binder_transaction *t,
+@@ -2990,6 +3096,9 @@ static int binder_proc_transaction(struct binder_transaction *t,
  	struct binder_priority node_prio;
  	bool oneway = !!(t->flags & TF_ONE_WAY);
  	bool pending_async = false;
@@ -132,20 +132,20 @@ index 1eb251a3c..8a07e2b83 100644
  
  	BUG_ON(!node);
  	binder_node_lock(node);
-@@ -3011,6 +3120,26 @@ static int binder_proc_transaction(struct binder_transaction *t,
+@@ -3028,6 +3137,26 @@ static int binder_proc_transaction(struct binder_transaction *t,
  	} else if (!pending_async) {
  		binder_enqueue_work_ilocked(&t->work, &proc->todo);
  	} else {
 +#ifdef CONFIG_REKERNEL_X
 +		if (proc->is_frozen) {
-+			char rpc_name[INTERFACETOKEN_BUFF_SIZE] = {0};
++			char rpc_name[RKX_INTERFACETOKEN_BUFF_SIZE] = {0};
 +			u8 strategy = RKX_FREE_ASYNC_BY_CODE;
 +
-+			if (free_async_has_entries() &&
++			if (rkx_free_async_has_entries() &&
 +			    rkx_parse_interface_token(proc, t->buffer,
 +						      rpc_name,
 +						      sizeof(rpc_name)))
-+				free_async_lookup_rcu(rpc_name, t->code,
++				rkx_free_async_lookup_rcu(rpc_name, t->code,
 +						      &strategy);
 +			if (strategy != RKX_FREE_ASYNC_SKIP)
 +				t_outdated = binder_find_outdated_transaction_ilocked(
@@ -159,7 +159,7 @@ index 1eb251a3c..8a07e2b83 100644
  		binder_enqueue_work_ilocked(&t->work, &node->async_todo);
  	}
  
-@@ -3021,6 +3150,19 @@ static int binder_proc_transaction(struct binder_transaction *t,
+@@ -3038,6 +3167,19 @@ static int binder_proc_transaction(struct binder_transaction *t,
  	binder_inner_proc_unlock(proc);
  	binder_node_unlock(node);
  
@@ -179,7 +179,7 @@ index 1eb251a3c..8a07e2b83 100644
  	return 0;
  }
  
-@@ -3364,6 +3506,10 @@ static void binder_transaction(struct binder_proc *proc,
+@@ -3381,6 +3523,10 @@ static void binder_transaction(struct binder_proc *proc,
  
  	trace_binder_transaction(reply, t, target_node);
  
@@ -248,7 +248,7 @@ index 000000000..f655df542
 +endif
 diff --git a/drivers/rekernel_x/rkx.c b/drivers/rekernel_x/rkx.c
 new file mode 100644
-index 000000000..af246f991
+index 000000000..f8fc0e838
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx.c
 @@ -0,0 +1,64 @@
@@ -268,15 +268,15 @@ index 000000000..af246f991
 +#include <linux/module.h>
 +#include <linux/init.h>
 +
-+static int __init start_rekernel(void)
++static int __init rkx_init(void)
 +{
 +	rkx_log_info("starting...\n");
 +	rkx_log_info("Version %s | by myflavor, Sakion Team\n", RKX_VERSION);
 +
-+	init_net_uid();
-+	init_free_async();
++	rkx_init_net_uid();
++	rkx_init_free_async();
 +
-+	if (register_genl() != LINE_SUCCESS)
++	if (rkx_register_genl() != RKX_SUCCESS)
 +	{
 +		rkx_log_err("%s: Failed to register genl family!\n", __func__);
 +		goto err;
@@ -284,44 +284,44 @@ index 000000000..af246f991
 +
 +	rkx_log_info("start hooking!\n");
 +
-+	if (register_netfilter() != LINE_SUCCESS)
++	if (rkx_register_netfilter() != RKX_SUCCESS)
 +	{
 +		rkx_log_err("%s: Failed to hook netfilter!\n", __func__);
 +		goto err;
 +	}
 +
 +	rkx_log_info("hooked!\n");
-+	return LINE_SUCCESS;
++	return RKX_SUCCESS;
 +
 +err:
-+	unregister_netfilter();
-+	unregister_genl();
-+	destroy_free_async();
-+	destroy_net_uid();
-+	return LINE_ERROR;
++	rkx_unregister_netfilter();
++	rkx_unregister_genl();
++	rkx_destroy_free_async();
++	rkx_destroy_net_uid();
++	return RKX_ERROR;
 +}
 +
-+static void __exit exit_rekernel(void)
++static void __exit rkx_exit(void)
 +{
 +	rkx_log_info("closing...\n");
-+	unregister_netfilter();
-+	unregister_genl();
-+	destroy_free_async();
-+	destroy_net_uid();
++	rkx_unregister_netfilter();
++	rkx_unregister_genl();
++	rkx_destroy_free_async();
++	rkx_destroy_net_uid();
 +}
 +
-+module_init(start_rekernel);
-+module_exit(exit_rekernel);
++module_init(rkx_init);
++module_exit(rkx_exit);
 +
 +MODULE_LICENSE("GPL");
 +MODULE_AUTHOR("myflavor <admin@myflv.cn>");
 +MODULE_DESCRIPTION("ReKernel-X: frozen-process binder/signal/network monitor (4.19 port)");
 diff --git a/drivers/rekernel_x/rkx.h b/drivers/rekernel_x/rkx.h
 new file mode 100644
-index 000000000..a54b2fb94
+index 000000000..6e69735e5
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx.h
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,196 @@
 +#ifndef RKX_H
 +#define RKX_H
 +
@@ -332,18 +332,17 @@ index 000000000..a54b2fb94
 +struct binder_transaction_data;
 +
 +#ifndef RKX_VERSION
-+#define RKX_VERSION "dev"
++#define RKX_VERSION "1.6-op8-4.19"
 +#endif
 +
-+#define MIN_USERAPP_UID (10000)
-+#define MAX_SYSTEM_UID (2000)
-+#define SYSTEM_APP_UID (1000)
-+#define RESERVE_ORDER 17
-+#define WARN_AHEAD_SPACE (1 << RESERVE_ORDER)
-+#define INTERFACETOKEN_BUFF_SIZE (140)
-+#define PARCEL_OFFSET (16) /* sync with the writeInterfaceToken */
-+#define LINE_ERROR (-1)
-+#define LINE_SUCCESS (0)
++#define RKX_MIN_APP_UID (10000)
++#define RKX_MAX_SYSTEM_UID (2000)
++#define RKX_RESERVE_ORDER 17
++#define RKX_WARN_AHEAD_SPACE (1 << RKX_RESERVE_ORDER)
++#define RKX_INTERFACETOKEN_BUFF_SIZE (140)
++#define RKX_PARCEL_OFFSET (16) /* sync with the writeInterfaceToken */
++#define RKX_ERROR (-1)
++#define RKX_SUCCESS (0)
 +
 +#define RKX_GENL_FAMILY_NAME "rekernel_x2"
 +#define RKX_GENL_VERSION 1
@@ -362,7 +361,7 @@ index 000000000..a54b2fb94
 +};
 +#define RKX_C_MAX (__RKX_C_MAX - 1)
 +
-+// netlink attr 
++// netlink attr
 +enum rkx_genl_attr
 +{
 +	RKX_A_UNSPEC,
@@ -446,7 +445,7 @@ index 000000000..a54b2fb94
 +	__s32 target_pid;
 +	__u32 target_uid;
 +	__s32 code;
-+	char rpc_name[INTERFACETOKEN_BUFF_SIZE];
++	char rpc_name[RKX_INTERFACETOKEN_BUFF_SIZE];
 +};
 +
 +struct rkx_signal_event
@@ -478,31 +477,31 @@ index 000000000..a54b2fb94
 +
 +// genl.c
 +bool rkx_netlink_ready(void);
-+int sendMessage(struct rkx_event *event);
-+int register_genl(void);
-+void unregister_genl(void);
++int rkx_send_message(struct rkx_event *event);
++int rkx_register_genl(void);
++void rkx_unregister_genl(void);
 +
 +// net_uid.c
-+bool net_uid_monitored_rcu(uid_t uid);
-+void add_net_uid(uid_t uid);
-+void del_net_uid(uid_t uid);
-+void init_net_uid(void);
-+void destroy_net_uid(void);
++bool rkx_net_uid_monitored_rcu(uid_t uid);
++void rkx_add_net_uid(uid_t uid);
++void rkx_del_net_uid(uid_t uid);
++void rkx_init_net_uid(void);
++void rkx_destroy_net_uid(void);
 +
 +// free_async.c
-+bool free_async_has_entries(void);
-+bool free_async_lookup_rcu(const char *rpc_name, s32 code, u8 *strategy_out);
-+int add_free_async(const char *rpc_name, s32 code, u8 strategy);
-+int del_free_async(const char *rpc_name, s32 code);
-+void init_free_async(void);
-+void destroy_free_async(void);
++bool rkx_free_async_has_entries(void);
++bool rkx_free_async_lookup_rcu(const char *rpc_name, s32 code, u8 *strategy_out);
++int rkx_add_free_async(const char *rpc_name, s32 code, u8 strategy);
++int rkx_del_free_async(const char *rpc_name, s32 code);
++void rkx_init_free_async(void);
++void rkx_destroy_free_async(void);
 +
 +// frozen.c
-+bool line_is_frozen(struct task_struct *task);
++bool rkx_is_frozen(struct task_struct *task);
 +
 +// netfilter.c
-+int register_netfilter(void);
-+void unregister_netfilter(void);
++int rkx_register_netfilter(void);
++void rkx_unregister_netfilter(void);
 +
 +/*
 + * Called from the patched kernel sources (CONFIG_REKERNEL_X):
@@ -521,7 +520,7 @@ index 000000000..a54b2fb94
 +#endif
 diff --git a/drivers/rekernel_x/rkx_binder.c b/drivers/rekernel_x/rkx_binder.c
 new file mode 100644
-index 000000000..ccf6cc93e
+index 000000000..84280cfc5
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_binder.c
 @@ -0,0 +1,148 @@
@@ -570,7 +569,7 @@ index 000000000..ccf6cc93e
 +	event.u.binder.code = code;
 +	strscpy(event.u.binder.rpc_name, rpc_name ? rpc_name : "",
 +		sizeof(event.u.binder.rpc_name));
-+	sendMessage(&event);
++	rkx_send_message(&event);
 +}
 +
 +/*
@@ -581,8 +580,8 @@ index 000000000..ccf6cc93e
 +		       struct task_struct *from_tsk,
 +		       struct binder_transaction_data *tr)
 +{
-+	char buf_data[INTERFACETOKEN_BUFF_SIZE];
-+	char rpc_name[INTERFACETOKEN_BUFF_SIZE] = {0};
++	char buf_data[RKX_INTERFACETOKEN_BUFF_SIZE];
++	char rpc_name[RKX_INTERFACETOKEN_BUFF_SIZE] = {0};
 +	size_t buf_data_size;
 +	int i = 0, j = 0;
 +
@@ -590,8 +589,8 @@ index 000000000..ccf6cc93e
 +		return;
 +
 +	if (reply) {
-+		if (task_uid(target_tsk).val > MAX_SYSTEM_UID ||
-+		    from_tsk == target_tsk || !line_is_frozen(target_tsk))
++		if (task_uid(target_tsk).val > RKX_MAX_SYSTEM_UID ||
++		    from_tsk == target_tsk || !rkx_is_frozen(target_tsk))
 +			return;
 +		rkx_log_debug("Sync Binder Reply! from=%d | target=%d\n",
 +			      task_uid(from_tsk).val, task_uid(target_tsk).val);
@@ -601,27 +600,27 @@ index 000000000..ccf6cc93e
 +	}
 +
 +	/* transaction */
-+	if (task_uid(target_tsk).val <= MIN_USERAPP_UID ||
-+	    from_tsk == target_tsk || !line_is_frozen(target_tsk))
++	if (task_uid(target_tsk).val <= RKX_MIN_APP_UID ||
++	    from_tsk == target_tsk || !rkx_is_frozen(target_tsk))
 +		return;
 +
 +	if (tr->flags & TF_ONE_WAY) {
-+		buf_data_size = tr->data_size > INTERFACETOKEN_BUFF_SIZE ?
-+			INTERFACETOKEN_BUFF_SIZE : tr->data_size;
-+		if (buf_data_size > PARCEL_OFFSET &&
++		buf_data_size = tr->data_size > RKX_INTERFACETOKEN_BUFF_SIZE ?
++			RKX_INTERFACETOKEN_BUFF_SIZE : tr->data_size;
++		if (buf_data_size > RKX_PARCEL_OFFSET &&
 +		    !copy_from_user(buf_data,
 +				    (char __user *)tr->data.ptr.buffer,
 +				    buf_data_size)) {
-+			char *p = (char *)buf_data + PARCEL_OFFSET;
++			char *p = (char *)buf_data + RKX_PARCEL_OFFSET;
 +
-+			j = PARCEL_OFFSET + 1;
-+			while (i < INTERFACETOKEN_BUFF_SIZE && j < buf_data_size &&
++			j = RKX_PARCEL_OFFSET + 1;
++			while (i < RKX_INTERFACETOKEN_BUFF_SIZE && j < buf_data_size &&
 +			       *p != '\0') {
 +				rpc_name[i++] = *p;
 +				j += 2;
 +				p += 2;
 +			}
-+			if (i == INTERFACETOKEN_BUFF_SIZE)
++			if (i == RKX_INTERFACETOKEN_BUFF_SIZE)
 +				rpc_name[i - 1] = '\0';
 +		}
 +		rkx_log_debug("ASync Binder Transaction! from=%d | target=%d\n",
@@ -647,13 +646,13 @@ index 000000000..ccf6cc93e
 +	struct task_struct *p;
 +
 +	if (free_async_space >= 3 * (size + sizeof(struct binder_buffer)) &&
-+	    free_async_space >= WARN_AHEAD_SPACE)
++	    free_async_space >= RKX_WARN_AHEAD_SPACE)
 +		return;
 +
 +	rcu_read_lock();
 +	p = find_task_by_vpid(target_pid);
 +	rcu_read_unlock();
-+	if (!p || !line_is_frozen(p))
++	if (!p || !rkx_is_frozen(p))
 +		return;
 +
 +	rkx_log_debug("Binder Free buffer full! target=%d\n", target_pid);
@@ -670,12 +669,12 @@ index 000000000..ccf6cc93e
 +		event.u.binder.code = -1;
 +		strscpy(event.u.binder.rpc_name, "FREE_BUFFER_FULL",
 +			sizeof(event.u.binder.rpc_name));
-+		sendMessage(&event);
++		rkx_send_message(&event);
 +	}
 +}
 diff --git a/drivers/rekernel_x/rkx_free_async.c b/drivers/rekernel_x/rkx_free_async.c
 new file mode 100644
-index 000000000..1bbd538ad
+index 000000000..9ac8bca19
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_free_async.c
 @@ -0,0 +1,179 @@
@@ -701,8 +700,8 @@ index 000000000..1bbd538ad
 +
 +#define RKX_FREE_ASYNC_HASH_BITS 6
 +
-+struct free_async_entry {
-+	char rpc_name[INTERFACETOKEN_BUFF_SIZE];
++struct rkx_free_async_entry {
++	char rpc_name[RKX_INTERFACETOKEN_BUFF_SIZE];
 +	s32 code;
 +	u8 strategy;
 +	struct hlist_node hnode;
@@ -713,34 +712,34 @@ index 000000000..1bbd538ad
 +static DEFINE_MUTEX(rkx_free_async_mutex);
 +static atomic_t rkx_free_async_count = ATOMIC_INIT(0);
 +
-+static inline u32 free_async_hash(const char *rpc_name)
++static inline u32 rkx_free_async_hash(const char *rpc_name)
 +{
 +	return jhash(rpc_name, strlen(rpc_name), 0);
 +}
 +
-+static bool free_async_strategy_valid(u8 strategy)
++static bool rkx_free_async_strategy_valid(u8 strategy)
 +{
 +	return strategy == RKX_FREE_ASYNC_SKIP ||
 +	       strategy == RKX_FREE_ASYNC_BY_CODE ||
 +	       strategy == RKX_FREE_ASYNC_BY_DATA;
 +}
 +
-+bool free_async_has_entries(void)
++bool rkx_free_async_has_entries(void)
 +{
 +	return atomic_read(&rkx_free_async_count) > 0;
 +}
 +
-+bool free_async_lookup_rcu(const char *rpc_name, s32 code, u8 *strategy_out)
++bool rkx_free_async_lookup_rcu(const char *rpc_name, s32 code, u8 *strategy_out)
 +{
-+	struct free_async_entry *entry;
++	struct rkx_free_async_entry *entry;
 +	u32 key;
 +	u8 exact_strategy = 0;
 +	u8 wild_strategy = 0;
 +
-+	if (!rpc_name || !strategy_out || !free_async_has_entries())
++	if (!rpc_name || !strategy_out || !rkx_free_async_has_entries())
 +		return false;
 +
-+	key = free_async_hash(rpc_name);
++	key = rkx_free_async_hash(rpc_name);
 +
 +	rcu_read_lock();
 +	hash_for_each_possible_rcu(rkx_free_async_map, entry, hnode, key) {
@@ -766,21 +765,21 @@ index 000000000..1bbd538ad
 +	return false;
 +}
 +
-+int add_free_async(const char *rpc_name, s32 code, u8 strategy)
++int rkx_add_free_async(const char *rpc_name, s32 code, u8 strategy)
 +{
-+	struct free_async_entry *entry;
++	struct rkx_free_async_entry *entry;
 +	size_t len;
 +	u32 key;
 +	bool found = false;
 +
-+	if (!rpc_name || !*rpc_name || code < -1 || !free_async_strategy_valid(strategy))
++	if (!rpc_name || !*rpc_name || code < -1 || !rkx_free_async_strategy_valid(strategy))
 +		return -EINVAL;
 +
-+	len = strnlen(rpc_name, INTERFACETOKEN_BUFF_SIZE);
-+	if (len == 0 || len >= INTERFACETOKEN_BUFF_SIZE)
++	len = strnlen(rpc_name, RKX_INTERFACETOKEN_BUFF_SIZE);
++	if (len == 0 || len >= RKX_INTERFACETOKEN_BUFF_SIZE)
 +		return -EINVAL;
 +
-+	key = free_async_hash(rpc_name);
++	key = rkx_free_async_hash(rpc_name);
 +
 +	mutex_lock(&rkx_free_async_mutex);
 +	hash_for_each_possible(rkx_free_async_map, entry, hnode, key) {
@@ -809,16 +808,16 @@ index 000000000..1bbd538ad
 +	return 0;
 +}
 +
-+int del_free_async(const char *rpc_name, s32 code)
++int rkx_del_free_async(const char *rpc_name, s32 code)
 +{
-+	struct free_async_entry *entry;
++	struct rkx_free_async_entry *entry;
 +	u32 key;
 +	bool found = false;
 +
 +	if (!rpc_name || !*rpc_name || code < -1)
 +		return -EINVAL;
 +
-+	key = free_async_hash(rpc_name);
++	key = rkx_free_async_hash(rpc_name);
 +
 +	mutex_lock(&rkx_free_async_mutex);
 +	hash_for_each_possible(rkx_free_async_map, entry, hnode, key) {
@@ -837,9 +836,9 @@ index 000000000..1bbd538ad
 +	return 0;
 +}
 +
-+void destroy_free_async(void)
++void rkx_destroy_free_async(void)
 +{
-+	struct free_async_entry *entry;
++	struct rkx_free_async_entry *entry;
 +	struct hlist_node *tmp;
 +	int bkt;
 +
@@ -853,14 +852,14 @@ index 000000000..1bbd538ad
 +	rcu_barrier();
 +}
 +
-+void init_free_async(void)
++void rkx_init_free_async(void)
 +{
 +	hash_init(rkx_free_async_map);
 +	atomic_set(&rkx_free_async_count, 0);
 +}
 diff --git a/drivers/rekernel_x/rkx_frozen.c b/drivers/rekernel_x/rkx_frozen.c
 new file mode 100644
-index 000000000..dadcb1dac
+index 000000000..00e75005e
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_frozen.c
 @@ -0,0 +1,44 @@
@@ -891,14 +890,14 @@ index 000000000..dadcb1dac
 +
 +static inline bool rkx_is_jobctl_frozen_compatible(struct task_struct *task)
 +{
-+#if (LINUX_VERSION_CODE <= KERNEL_VERSION(5, 10, 0))
++#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 15, 0))
 +	return cgroup_task_freeze(task);
 +#else
 +	return ((task->jobctl & JOBCTL_TRAP_FREEZE) != 0);
 +#endif
 +}
 +
-+bool line_is_frozen(struct task_struct *task)
++bool rkx_is_frozen(struct task_struct *task)
 +{
 +	if (cgroup_task_frozen(task) || rkx_is_jobctl_frozen_compatible(task))
 +		return true;
@@ -910,7 +909,7 @@ index 000000000..dadcb1dac
 +}
 diff --git a/drivers/rekernel_x/rkx_genl.c b/drivers/rekernel_x/rkx_genl.c
 new file mode 100644
-index 000000000..d351a951f
+index 000000000..c86f51862
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_genl.c
 @@ -0,0 +1,271 @@
@@ -950,7 +949,7 @@ index 000000000..d351a951f
 +
 +    muid = (uid_t)nla_get_u32(info->attrs[RKX_A_UID]);
 +    rkx_log_debug("addMonitorUid uid=%d\n", muid);
-+    add_net_uid(muid);
++    rkx_add_net_uid(muid);
 +    return 0;
 +}
 +
@@ -965,7 +964,7 @@ index 000000000..d351a951f
 +
 +    muid = (uid_t)nla_get_u32(info->attrs[RKX_A_UID]);
 +    rkx_log_debug("delMonitorNet uid=%d\n", muid);
-+    del_net_uid(muid);
++    rkx_del_net_uid(muid);
 +    return 0;
 +}
 +
@@ -987,7 +986,7 @@ index 000000000..d351a951f
 +    code = nla_get_s32(info->attrs[RKX_A_FREE_ASYNC_CODE]);
 +    strategy = nla_get_u8(info->attrs[RKX_A_FREE_ASYNC_STRATEGY]);
 +
-+    rc = add_free_async(rpc_name, code, strategy);
++    rc = rkx_add_free_async(rpc_name, code, strategy);
 +    if (rc)
 +        return rc;
 +    return 0;
@@ -1008,7 +1007,7 @@ index 000000000..d351a951f
 +    rpc_name = nla_data(info->attrs[RKX_A_FREE_ASYNC_RPC_NAME]);
 +    code = nla_get_s32(info->attrs[RKX_A_FREE_ASYNC_CODE]);
 +
-+    rc = del_free_async(rpc_name, code);
++    rc = rkx_del_free_async(rpc_name, code);
 +    if (rc)
 +        return rc;
 +    return 0;
@@ -1018,7 +1017,7 @@ index 000000000..d351a951f
 +    [RKX_A_EVENT] = {.type = NLA_NESTED},
 +    [RKX_A_UID] = {.type = NLA_U32},
 +    [RKX_A_FREE_ASYNC_STRATEGY] = {.type = NLA_U8},
-+    [RKX_A_FREE_ASYNC_RPC_NAME] = {.type = NLA_NUL_STRING, .len = INTERFACETOKEN_BUFF_SIZE - 1},
++    [RKX_A_FREE_ASYNC_RPC_NAME] = {.type = NLA_NUL_STRING, .len = RKX_INTERFACETOKEN_BUFF_SIZE - 1},
 +    [RKX_A_FREE_ASYNC_CODE] = {.type = NLA_S32},
 +};
 +
@@ -1060,7 +1059,7 @@ index 000000000..d351a951f
 +    .n_mcgrps = ARRAY_SIZE(rkx_genl_mcgrps),
 +};
 +
-+int sendMessage(struct rkx_event *event)
++int rkx_send_message(struct rkx_event *event)
 +{
 +    struct sk_buff *skb;
 +    void *msg_head;
@@ -1071,7 +1070,7 @@ index 000000000..d351a951f
 +    if (!skb)
 +    {
 +        rkx_log_err("genlmsg alloc failure!\n");
-+        return LINE_ERROR;
++        return RKX_ERROR;
 +    }
 +
 +    msg_head = genlmsg_put(skb, 0, 0, &rkx_genl_family, 0, RKX_C_EVENT);
@@ -1079,7 +1078,7 @@ index 000000000..d351a951f
 +    {
 +        rkx_log_err("genlmsg_put failure!\n");
 +        nlmsg_free(skb);
-+        return LINE_ERROR;
++        return RKX_ERROR;
 +    }
 +
 +    evt = nla_nest_start(skb, RKX_A_EVENT);
@@ -1150,34 +1149,34 @@ index 000000000..d351a951f
 +    if (rc && rc != -ESRCH)
 +    {
 +        rkx_log_err("genlmsg_multicast failed, rc=%d\n", rc);
-+        return LINE_ERROR;
++        return RKX_ERROR;
 +    }
 +
-+    return LINE_SUCCESS;
++    return RKX_SUCCESS;
 +
 +nla_fail:
 +    genlmsg_cancel(skb, msg_head);
 +    nlmsg_free(skb);
-+    rkx_log_err("sendMessage: nla_put failed\n");
-+    return LINE_ERROR;
++    rkx_log_err("rkx_send_message: nla_put failed\n");
++    return RKX_ERROR;
 +}
 +
-+int register_genl(void)
++int rkx_register_genl(void)
 +{
 +    rkx_log_info("Trying to register Generic Netlink family......\n");
 +
 +    if (genl_register_family(&rkx_genl_family) != 0)
 +    {
 +        rkx_log_err("Failed to register genl family!\n");
-+        return LINE_ERROR;
++        return RKX_ERROR;
 +    }
 +    rkx_genl_registered = true;
 +
 +    rkx_log_info("Registered genl family! ID: %d\n", rkx_genl_family.id);
-+    return LINE_SUCCESS;
++    return RKX_SUCCESS;
 +}
 +
-+void unregister_genl(void)
++void rkx_unregister_genl(void)
 +{
 +    if (rkx_genl_registered)
 +    {
@@ -1211,7 +1210,7 @@ index 000000000..b7426efa6
 +#endif /* RKX_LOG_H */
 diff --git a/drivers/rekernel_x/rkx_netfilter.c b/drivers/rekernel_x/rkx_netfilter.c
 new file mode 100644
-index 000000000..d8ec613a6
+index 000000000..1ff86b9a5
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_netfilter.c
 @@ -0,0 +1,218 @@
@@ -1240,7 +1239,7 @@ index 000000000..d8ec613a6
 +#include <net/tcp.h>
 +#include <linux/rcupdate.h>
 +
-+static inline uid_t line_sock2uid(struct sock *sk)
++static inline uid_t rkx_sock_to_uid(struct sock *sk)
 +{
 +	if (sk && sk->sk_socket)
 +		return SOCK_INODE(sk->sk_socket)->i_uid.val;
@@ -1252,7 +1251,7 @@ index 000000000..d8ec613a6
 + * Parse TCP payload length from an IPv4 packet.
 + * Returns 0 on success, -1 if the packet should be passed through.
 + */
-+static int parse_tcp_ipv4(struct sk_buff *skb, __u8 *proto, int *data_len)
++static int rkx_parse_tcp_ipv4(struct sk_buff *skb, __u8 *proto, int *data_len)
 +{
 +	struct iphdr *iph;
 +	unsigned int ip_hdr_len;
@@ -1285,7 +1284,7 @@ index 000000000..d8ec613a6
 + * Parse TCP payload length from an IPv6 packet.
 + * Returns 0 on success, -1 if the packet should be passed through.
 + */
-+static int parse_tcp_ipv6(struct sk_buff *skb, __u8 *proto, int *data_len)
++static int rkx_parse_tcp_ipv6(struct sk_buff *skb, __u8 *proto, int *data_len)
 +{
 +	unsigned int thoff = 0;
 +	unsigned short frag_off = 0;
@@ -1314,7 +1313,7 @@ index 000000000..d8ec613a6
 +}
 +#endif
 +
-+static unsigned int rkx_pkg_ipv4_ipv6_in(void *priv, struct sk_buff *skb,
++static unsigned int rkx_nf_local_in(void *priv, struct sk_buff *skb,
 +	const struct nf_hook_state *state)
 +{
 +	struct sock *sk;
@@ -1332,23 +1331,23 @@ index 000000000..d8ec613a6
 +	if (!sk || !sk_fullsock(sk))
 +		return NF_ACCEPT;
 +
-+	uid = line_sock2uid(sk);
-+	if (uid < MIN_USERAPP_UID)
++	uid = rkx_sock_to_uid(sk);
++	if (uid < RKX_MIN_APP_UID)
 +		return NF_ACCEPT;
 +
 +	rcu_read_lock();
-+	if (!net_uid_monitored_rcu(uid)) {
++	if (!rkx_net_uid_monitored_rcu(uid)) {
 +		rcu_read_unlock();
 +		return NF_ACCEPT;
 +	}
 +	rcu_read_unlock();
 +
 +	if (ip_hdr(skb)->version == 4) {
-+		if (parse_tcp_ipv4(skb, &proto, &data_len) < 0)
++		if (rkx_parse_tcp_ipv4(skb, &proto, &data_len) < 0)
 +			return NF_ACCEPT;
 +#if IS_ENABLED(CONFIG_IPV6)
 +	} else if (ip_hdr(skb)->version == 6) {
-+		if (parse_tcp_ipv6(skb, &proto, &data_len) < 0)
++		if (rkx_parse_tcp_ipv6(skb, &proto, &data_len) < 0)
 +			return NF_ACCEPT;
 +#endif
 +	} else {
@@ -1365,7 +1364,7 @@ index 000000000..d8ec613a6
 +				.data_len = data_len,
 +			},
 +		};
-+		sendMessage(&event);
++		rkx_send_message(&event);
 +	}
 +
 +	return NF_ACCEPT;
@@ -1374,14 +1373,14 @@ index 000000000..d8ec613a6
 +/* Only monitor input network packages */
 +static struct nf_hook_ops rkx_nf_ops[] = {
 +	{
-+		.hook     = rkx_pkg_ipv4_ipv6_in,
++		.hook     = rkx_nf_local_in,
 +		.pf       = NFPROTO_IPV4,
 +		.hooknum  = NF_INET_LOCAL_IN,
 +		.priority = NF_IP_PRI_SELINUX_LAST + 1,
 +	},
 +#if IS_ENABLED(CONFIG_IPV6)
 +	{
-+		.hook     = rkx_pkg_ipv4_ipv6_in,
++		.hook     = rkx_nf_local_in,
 +		.pf       = NFPROTO_IPV6,
 +		.hooknum  = NF_INET_LOCAL_IN,
 +		.priority = NF_IP6_PRI_SELINUX_LAST + 1,
@@ -1389,9 +1388,9 @@ index 000000000..d8ec613a6
 +#endif
 +};
 +
-+static bool re_netfilter_registered;
++static bool rkx_netfilter_registered;
 +
-+static void __unregister_netfilter(void)
++static void rkx_unregister_netfilter_hooks(void)
 +{
 +	struct net *net;
 +
@@ -1402,40 +1401,40 @@ index 000000000..d8ec613a6
 +	rtnl_unlock();
 +}
 +
-+void unregister_netfilter(void)
++void rkx_unregister_netfilter(void)
 +{
-+	if (re_netfilter_registered) {
-+		__unregister_netfilter();
-+		re_netfilter_registered = false;
++	if (rkx_netfilter_registered) {
++		rkx_unregister_netfilter_hooks();
++		rkx_netfilter_registered = false;
 +	}
 +}
 +
-+int register_netfilter(void)
++int rkx_register_netfilter(void)
 +{
-+	int rc = LINE_SUCCESS;
++	int rc = RKX_SUCCESS;
 +	struct net *net = NULL;
 +
 +	rtnl_lock();
 +	for_each_net(net) {
 +		rc = nf_register_net_hooks(net, rkx_nf_ops, ARRAY_SIZE(rkx_nf_ops));
-+		if (rc != LINE_SUCCESS) {
++		if (rc != RKX_SUCCESS) {
 +			rkx_log_err("register netfilter hooks failed, rc=%d\n", rc);
 +			break;
 +		}
 +	}
 +	rtnl_unlock();
 +
-+	if (rc != LINE_SUCCESS) {
-+		__unregister_netfilter();
-+		return LINE_ERROR;
++	if (rc != RKX_SUCCESS) {
++		rkx_unregister_netfilter_hooks();
++		return RKX_ERROR;
 +	}
 +
-+	re_netfilter_registered = true;
-+	return LINE_SUCCESS;
++	rkx_netfilter_registered = true;
++	return RKX_SUCCESS;
 +}
 diff --git a/drivers/rekernel_x/rkx_netuid.c b/drivers/rekernel_x/rkx_netuid.c
 new file mode 100644
-index 000000000..098d5a477
+index 000000000..0eb4ba416
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_netuid.c
 @@ -0,0 +1,100 @@
@@ -1460,7 +1459,7 @@ index 000000000..098d5a477
 +/* hashmap for net monitor uids */
 +#define RKX_NET_UID_HASH_BITS 6
 +static DEFINE_HASHTABLE(rkx_net_uid_map, RKX_NET_UID_HASH_BITS);
-+struct uid_info {
++struct rkx_uid_info {
 +	uid_t uid;
 +	struct hlist_node hnode;
 +	struct rcu_head rcu;
@@ -1468,9 +1467,9 @@ index 000000000..098d5a477
 +
 +static DEFINE_MUTEX(rkx_net_uid_mutex);
 +
-+bool net_uid_monitored_rcu(uid_t uid)
++bool rkx_net_uid_monitored_rcu(uid_t uid)
 +{
-+	struct uid_info *entry;
++	struct rkx_uid_info *entry;
 +	bool found = false;
 +
 +	hash_for_each_possible_rcu(rkx_net_uid_map, entry, hnode, uid) {
@@ -1483,9 +1482,9 @@ index 000000000..098d5a477
 +}
 +
 +/* add a uid to the monitor map (no-op if already present). Caller must NOT hold the mutex. */
-+void add_net_uid(uid_t uid)
++void rkx_add_net_uid(uid_t uid)
 +{
-+	struct uid_info *entry;
++	struct rkx_uid_info *entry;
 +	bool found = false;
 +
 +	mutex_lock(&rkx_net_uid_mutex);
@@ -1506,9 +1505,9 @@ index 000000000..098d5a477
 +}
 +
 +/* remove a uid from the monitor map. Caller must NOT hold the mutex. */
-+void del_net_uid(uid_t uid)
++void rkx_del_net_uid(uid_t uid)
 +{
-+	struct uid_info *entry;
++	struct rkx_uid_info *entry;
 +
 +	mutex_lock(&rkx_net_uid_mutex);
 +	hash_for_each_possible(rkx_net_uid_map, entry, hnode, uid) {
@@ -1521,9 +1520,9 @@ index 000000000..098d5a477
 +	mutex_unlock(&rkx_net_uid_mutex);
 +}
 +
-+void destroy_net_uid(void)
++void rkx_destroy_net_uid(void)
 +{
-+	struct uid_info *entry;
++	struct rkx_uid_info *entry;
 +	struct hlist_node *tmp;
 +	int bkt;
 +
@@ -1535,13 +1534,13 @@ index 000000000..098d5a477
 +	mutex_unlock(&rkx_net_uid_mutex);
 +}
 +
-+void init_net_uid(void)
++void rkx_init_net_uid(void)
 +{
 +	hash_init(rkx_net_uid_map);
 +}
 diff --git a/drivers/rekernel_x/rkx_signal.c b/drivers/rekernel_x/rkx_signal.c
 new file mode 100644
-index 000000000..10958d22e
+index 000000000..ac51e51f6
 --- /dev/null
 +++ b/drivers/rekernel_x/rkx_signal.c
 @@ -0,0 +1,43 @@
@@ -1569,7 +1568,7 @@ index 000000000..10958d22e
 +	if (!dst || !killer)
 +		return;
 +
-+	if (!line_is_frozen(dst))
++	if (!rkx_is_frozen(dst))
 +		return;
 +
 +	if (sig != SIGKILL && sig != SIGTERM && sig != SIGABRT && sig != SIGQUIT)
@@ -1585,7 +1584,7 @@ index 000000000..10958d22e
 +		event.u.signal.killer_uid = task_uid(killer).val;
 +		event.u.signal.dst_pid = task_tgid_nr(dst);
 +		event.u.signal.dst_uid = task_uid(dst).val;
-+		sendMessage(&event);
++		rkx_send_message(&event);
 +	}
 +}
 diff --git a/kernel/signal.c b/kernel/signal.c

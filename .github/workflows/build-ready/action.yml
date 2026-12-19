@@ -1,4 +1,5 @@
 name: 'Preparation for the official start of the compilation steps.'
+description: Fetch sources and prepare the device configuration.
 
 runs:
   using: 'composite'

@@ -434,3 +434,9 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
    - ~/android_kernel_oneplus_sm8250_KSUN_SUSFS : wagamy 的 v2.1.0 4.19 backport 参考 (同 base 4238ee49a84b,
      KernelSU-Next v3.1.0 + SUSFS v2.1.0, squash 提交 ac5f7e57d3f1; 注意其独立 IDA 方式已被 v2.2.0 废弃)
    - ~/ReSukiSU_DOC, ~/ReKernel-X, ~/Droidspaces-OSS, ~/Baseband-guard
+
+## 2026-12-19 · OnePlus 8 组件同步
+
+- ReKernel-X 采用 [myflavor v1.6](https://github.com/myflavor/ReKernel-X/commit/8c217319d7d73c40667650a43a485e9f185e3a92) 的公共代码与符号命名。保留 4.19 内置的 Binder、Signal 调用点和按操作设置的 Generic Netlink policy。上游外置模块专用的注册与卸载逻辑未移入。各工作流原有的启用条件保持不变。
+- [DroidSpaces v7.6.0](https://github.com/ravindu644/Droidspaces-OSS/blob/0595f961392fe755ef0da6dacc592064d41cc3a7/Documentation/Kernel-Configuration.md) 的 Non-GKI 基础选项与通用配置一致。可选防火墙片段通过仓库变量 `DROIDSPACES_FIREWALL=true` 开启，仅在配置 DroidSpaces 时合并。4.19 测试树没有旧 ULOG，片段采用 NFLOG。核对时应检查 olddefconfig 后的 .config，部分通用名称在具体内核版本上会被丢弃。
+- 通用补丁验证使用 LineageOS lineage-23.2 的 `98a7970af93b` 和 AArch64 GCC 14。8 个驱动对象、binder.o、binder_alloc.o 和 signal.o 编译及局部链接通过。另在 `4238ee49a84b` 的三个目标文件上通过 git apply --check。以上仅覆盖组件，不代表各 ROM 的整包编译或真机测试。

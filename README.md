@@ -16,7 +16,7 @@ whatever you prefer.
 
 | Component | Note |
 |---|---|
-| Re:Kernel-X | v9-series 4.19 port (in-tree `drivers/rekernel_x`), `CONFIG_REKERNEL_X=y` |
+| Re:Kernel-X | v1.6 4.19 port (in-tree `drivers/rekernel_x`), `CONFIG_REKERNEL_X=y` |
 | DroidSpaces | non-GKI config (PID/IPC/NET/USER ns, cgroup, veth/bridge/NAT) + cgroup prefix hide |
 | Baseband Guard | partition write-protection LSM (upstream `setup.sh`, `CONFIG_BBG=y`) |
 | Hybrid Mount VFS | `fs/hybridmount`, built-in 4.19 (keyring `"hm1"`), **on by default** |
@@ -117,5 +117,7 @@ Tags are `<branch>-v<version>-<unix-ts>` and point at the commit that was actual
 ## Credits
 
 - [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) — build template and 4.19 porting method
-- [Re:Kernel](https://github.com/Sakion-Team/Re-Kernel) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
+- [Re:Kernel](https://github.com/myflavor/ReKernel-X) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
 - [Hybrid Mount](https://github.com/Hybrid-Mount/meta-hybrid_mount) / [NoMount](https://github.com/maxsteeel/nomount)
+
+DroidSpaces v7.6.0 uses the non-GKI configuration. For UFW or Fail2Ban inside containers, set the Actions repository variable `DROIDSPACES_FIREWALL` to `true` to merge `Patches/Droidspaces/firewall.config`. This option is off by default.

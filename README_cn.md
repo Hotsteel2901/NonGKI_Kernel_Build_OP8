@@ -13,7 +13,7 @@ Magisk / Apatch 预置），用于你自己用 Apatch、Magisk 等工具事后�
 
 | 组件 | 说明 |
 |---|---|
-| Re:Kernel-X | v9 系列的 4.19 移植（内置驱动 `drivers/rekernel_x`），`CONFIG_REKERNEL_X=y` |
+| Re:Kernel-X | v1.6 的 4.19 移植（内置驱动 `drivers/rekernel_x`），`CONFIG_REKERNEL_X=y` |
 | DroidSpaces | Non-GKI 配置（PID/IPC/NET/USER ns、cgroup、veth/bridge/NAT 等）+ cgroup 前缀隐藏 |
 | Baseband Guard | 分区写保护 LSM（上游 `setup.sh` 动态集成，`CONFIG_BBG=y`） |
 | Hybrid Mount VFS | `fs/hybridmount`，4.19 built-in（keyring `"hm1"`），**默认开启** |
@@ -109,5 +109,7 @@ tag 格式 `<分支名>-v<版本>-<unix 时间戳>`，指向**本次实际编译
 ## 鸣谢
 
 - [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) — 构建模板与 4.19 移植方法
-- [Re:Kernel](https://github.com/Sakion-Team/Re-Kernel) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
+- [Re:Kernel](https://github.com/myflavor/ReKernel-X) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
 - [Hybrid Mount](https://github.com/Hybrid-Mount/meta-hybrid_mount) / [NoMount](https://github.com/maxsteeel/nomount)
+
+DroidSpaces v7.6.0 使用 Non-GKI 配置。需要在容器内使用 UFW 或 Fail2Ban 时，可将 Actions 仓库变量 `DROIDSPACES_FIREWALL` 设为 `true`，额外合并 `Patches/Droidspaces/firewall.config`。默认关闭。

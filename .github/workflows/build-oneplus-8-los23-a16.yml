@@ -42,6 +42,7 @@ on:
         default: false
 
 env:
+  DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
   # Device env
   DEVICE_NAME : "oneplus_8"
   DEVICE_CODENAME : "instantnoodle"

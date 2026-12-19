@@ -1,4 +1,5 @@
 name: 'Upload files.'
+description: Upload kernel build artifacts.
 
 runs:
   using: 'composite'
