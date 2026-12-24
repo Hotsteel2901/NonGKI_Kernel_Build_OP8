@@ -432,3 +432,8 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
   - 工作流动态拉取 `dev/kernel/setup.sh`，自动检出最新 tag `v2.4.0`（`NOMOUNT_BASE_VERSION="24"`，线协议日志自动输出 `v24 -> v2.4.x`）；同步更新工作流注释。
 - **其余组件核对（均已是最新，无需补丁变更）**：
   - DroidSpaces v7.6.0（`0595f96`）、ReKernel-X v1.6（`8c21731`）、Baseband-guard（`48d9fde`，动态 `setup.sh`）、SUSFS-LKM（`Hotsteel2901/susfs4ksu-lkm` `legacy@0b197bf`）、rsuntk/KernelSU（`078583b`）、BakaSU（`07ca95c`，7 钩子契约不变）、SukiSU-Nova（`c776d8a`，动态克隆 `builtin`）。
+
+### 2026-12-24 例行上游同步
+- **Hybrid Mount VFS（`Hybrid-Mount/meta-hybrid_mount` `dev@157ca21` / `v6.3.0`，内核提交 `9470f74`）**：
+  - 同步 NoMount 24 VFS 修复至 `06873ee3`：`readdir` 过滤循环与原生 EOF 判断（`hm_native_dir_eof` / `hm_iterate_filtered` / `hm_hijacked_dir_llseek`）、虚拟文件大小与 seek 刷新（`hm_sync_inode_size`）、`d_type` 保留、`LOOKUP_RENAME_TARGET` 与 `hm_hijacked_link` 保护、whiteout 改用 `d_drop`、异步 Direct I/O 保护及严格路径校验与错误透传。
+  - 同步 `Kconfig` 新增 `select KEYS`，并在 4.19 内置 `fs/hybridmount/Makefile` 中补齐 `HM_HAVE_ITERATE` / `HM_HAVE_VM_FLAGS_CLEAR` / `HM_HAVE_SB_PRIVATE_D_OP` / `HM_HAVE_XATTR__GET` 宏检测。

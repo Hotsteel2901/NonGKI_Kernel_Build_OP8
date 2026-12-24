@@ -54,7 +54,7 @@
 > 因 4.19 的 `__do_execve_file()` 成功路径在 `out_free:` 之前提前返回, `ksu_handle_post_execveat_sucompat`
 > 钩子置于 exec 成功路径 (su fd 必须在 exec 进 ksud 之后安装; 与官方 5.10 `do_execveat_common` 布局语义等价)。
 >
-> Hybrid Mount VFS 已同步上游 `Hybrid-Mount/meta-hybrid_mount` **`dev`** 分支（2026-12-17，`f98a2dc`）的内核侧
+> Hybrid Mount VFS 已同步上游 `Hybrid-Mount/meta-hybrid_mount` **`dev`** 分支（2026-12-24，`157ca21` / v6.3.0）的内核侧
 > `module/vfs/src/hybridmount.{c,h}`：含 `inode_users` / `refs` 生命周期重构（防被劫持 inode 被回收的
 > UAF）、`backing_path` 借用快照、`export_operations` 支持、按 UID 的子项查找等修复。
 > 4.19 兼容**由上游自身提供**（`#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 2, 0)` 用 `QSTR_INIT`
