@@ -462,3 +462,8 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
 - **安全性升级**：自动在 `backup/` 留存带时间戳与 SHA256 前缀的原始镜像备份；强校验内核魔数（拒绝 DTB / boot.img / ZIP / 过小文件）；原子写入临时文件并通过自校验后再替换最终产物；新增分区尺寸超限预警。
 - **Magisk / APatch 官方流程集成**：自动扫描同目录 `.apk`，通过 ZIP 结构识别官方 Magisk（含版本号）与 APatch APK，交互菜单或 `--root` 参数选择；严格调用 APK 内自带的官方 `assets/boot_patch.sh`（APatch 强制按官方规范校验 8~63 位字母+数字 SuperKey）；若宿主平台无法直接运行 Android ELF，支持通过已连接 ADB 在手机端 `/data/local/tmp` 执行官方脚本并拉回成品，或安全回退到纯净替换镜像。
 - **协议**：新增 `HotSPatch2/LICENSE`（**HHG 自由软件协议 v1.0 / HHG Free Software License v1.0**，协议签署人：**HHG**），随 `*-HotSPatch2.zip` 一同打包分发。
+
+### 2026-12-24 例行上游同步
+- **Hybrid Mount VFS（`Hybrid-Mount/meta-hybrid_mount` `dev@157ca21` / `v6.3.0`，内核提交 `9470f74`）**：
+  - 同步 NoMount 24 VFS 修复至 `06873ee3`：`readdir` 过滤循环与原生 EOF 判断（`hm_native_dir_eof` / `hm_iterate_filtered` / `hm_hijacked_dir_llseek`）、虚拟文件大小与 seek 刷新（`hm_sync_inode_size`）、`d_type` 保留、`LOOKUP_RENAME_TARGET` 与 `hm_hijacked_link` 保护、whiteout 改用 `d_drop`、异步 Direct I/O 保护及严格路径校验与错误透传。
+  - 同步 `Kconfig` 新增 `select KEYS`，并在 4.19 内置 `fs/hybridmount/Makefile` 中补齐 `HM_HAVE_ITERATE` / `HM_HAVE_VM_FLAGS_CLEAR` / `HM_HAVE_SB_PRIVATE_D_OP` / `HM_HAVE_XATTR__GET` 宏检测。
