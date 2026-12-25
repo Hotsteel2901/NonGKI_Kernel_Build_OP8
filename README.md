@@ -153,3 +153,11 @@ Complete patch records from local development:
 [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) · [BakaSU](https://github.com/Baka-SU/BakaSU) · [SuSFS](https://gitlab.com/simonpunk/susfs4ksu) · [Re:Kernel](https://github.com/myflavor/ReKernel-X) · [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) · [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
 
 DroidSpaces v7.6.0 uses the non-GKI configuration. For UFW or Fail2Ban inside containers, set the Actions repository variable `DROIDSPACES_FIREWALL` to `true` to merge `Patches/Droidspaces/firewall.config`. This option is off by default.
+
+## LZ4 1.10.0 + ARMv8 NEON & Extra ZRAM Algorithms
+
+Adapted from [Numbersf/Action-Build](https://github.com/Numbersf/Action-Build) for OnePlus 8 (Linux 4.19 NonGKI with built-in `CONFIG_ZRAM=y`):
+
+- **`lz4_update`** (default `true`): runs `Patches/ZRAM/apply_lz4_419.sh` to upgrade `lib/lz4/` from `Numbersf/lz4_oplus` (LZ4 1.10.0 + ARMv8 NEON), fixing Linux 4.19 `SYM_FUNC_*` linkage macros and unconditional `w6`/`x6` usage in `lz4armv8.S` to preserve Shadow Call Stack register `x18`, plus NEON branches in `crypto/lz4{,hc}.c` and `fs/incfs/data_mgmt.c`.
+- **`zram_config`** (default `'1/lz4kd/8589934592'`, set `0` to disable): runs `Patches/ZRAM/apply_zram_algos_419.sh` to add `lz4k`, `lz4kd`, and `lz4k_oplus` from `SukiSU-Nova/SukiSU_patch` alongside `lz4`, `lz4hc`, `zstd`, `842`, `deflate`, and `lzo` (Linux 4.19 does not have `lzo-rle` or `zstdn`). Automatically skips `CONFIG_ZRAM_WRITEBACK=y` when `CONFIG_HYBRIDSWAP=y` is enabled (`luk` / `TropsPK`).
+- **ZRAM Auxiliary Module (`zram-module/`)**: packaged as `ZRAM-Module-*.zip` (and attached to Releases). Safe for built-in `CONFIG_ZRAM=y` (no `rmmod`/`insmod`), validates target algorithm before `swapoff`, supports manager Action hot-reload, and logs to `/data/adb/zram_module.log`.

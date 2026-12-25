@@ -1,0 +1,6 @@
+id=ZRAM-Module
+name=ZRAM 算法切换模块 (NonGKI 4.19)
+version=v1.4.0-nongki
+versionCode=140
+author=ShirkNeko, xiaoxiaow, FurLC, Numbersf, Hotsteel2901
+description=适用于 OnePlus 8 (4.19 NonGKI 内置 ZRAM) 的压缩算法与容量配置模块。支持 lz4/lz4hc/lz4k/lz4kd/lz4k_oplus/zstd/842/deflate/lzo，日志见 /data/adb/zram_module.log。

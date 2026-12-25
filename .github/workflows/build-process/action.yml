@@ -101,6 +101,13 @@ runs:
             bash /tmp/Patches/Droidspaces/check-config.sh out/.config || exit 1
           fi
 
+          if [[ "${ZRAM_ENABLE:-false}" == "true" ]]; then
+            echo "================="
+            echo "=  ZRAM Config  ="
+            echo "================="
+            bash /tmp/Patches/ZRAM/check-config.sh out/.config "${ZRAM_ALGO:-}" || exit 1
+          fi
+
           # KPM Detect
           if [[ "${{ env.KPM_ENABLE }}" == "true" ]] && [[ "${{ env.KPM_INLINE }}" == "true" ]]; then
             if grep -q "CONFIG_KALLSYMS_ALL=y" "out/.config"; then
