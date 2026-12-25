@@ -436,3 +436,24 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
 - **Hybrid Mount VFS（`Hybrid-Mount/meta-hybrid_mount` `dev@157ca21` / `v6.3.0`，内核提交 `9470f74`）**：
   - 同步 NoMount 24 VFS 修复至 `06873ee3`：`readdir` 过滤循环与原生 EOF 判断（`hm_native_dir_eof` / `hm_iterate_filtered` / `hm_hijacked_dir_llseek`）、虚拟文件大小与 seek 刷新（`hm_sync_inode_size`）、`d_type` 保留、`LOOKUP_RENAME_TARGET` 与 `hm_hijacked_link` 保护、whiteout 改用 `d_drop`、异步 Direct I/O 保护及严格路径校验与错误透传。
   - 同步 `Kconfig` 新增 `select KEYS`，并在 4.19 内置 `fs/hybridmount/Makefile` 中补齐 `HM_HAVE_ITERATE` / `HM_HAVE_VM_FLAGS_CLEAR` / `HM_HAVE_SB_PRIVATE_D_OP` / `HM_HAVE_XATTR__GET` 宏检测。
+
+### 2026-12-25 · LZ4 1.10.0 + ARMv8 NEON 与 ZRAM 扩展算法（全分支）
+
+参考 [Numbersf/Action-Build](https://github.com/Numbersf/Action-Build) 的算法来源与实现，按 **OnePlus 8 (SM8250 / Linux 4.19 NonGKI)** 适配并集成至全部 7 个分支（`master` / `KSU` / `Pure` / `ReSuki_Luk` / `TropsPK` / `crdroid_Resuki` / `sukisu-nova`）：
+
+- **上游来源**：
+  - LZ4 1.10.0 + ARMv8 NEON：`Numbersf/lz4_oplus`（验证提交 `b9ca2bcaaa2f`）
+  - LZ4K / LZ4KD / LZ4K_OPLUS：`SukiSU-Nova/SukiSU_patch` `other/zram/`（验证提交 `4ee085a39e3c`）
+- **NonGKI 4.19 关键踩坑与修复**：
+  1. **SCS `x18` 寄存器踩踏（致命）**：`LineageOS` 与 `crDroid` 开启了 `CONFIG_SHADOW_CALL_STACK=y`（`-ffixed-x18`）与 `CONFIG_CFI_CLANG=y`；上游 `lz4armv8.S` 在 `< 5.4` 分支误用 `w18`/`x18`。已在 `Patches/ZRAM/apply_lz4_419.sh` 中无条件改为 `w6`/`x6`，并经 `llvm-objdump -d` 确认产物零 `x18`/`w18` 指令。
+  2. **4.19 缺少 `SYM_FUNC_*` / `SYM_INNER_LABEL`**：在 `lz4armv8.S` 注入 `ENTRY()` / `ENDPROC()` 兼容宏。
+  3. **缺少 `<linux/errno.h>` 与 `EXPORT_SYMBOL(LZ4_compressBound)`**：在 `lib/lz4/lz4.c` 中自动补齐；`lib/lz4*`、`lib/lz4k*` Makefile 追加 `-Wno-error` 以兼容 `luk` 的 `CONFIG_CC_WERROR=y`（并移除 `lz4k_oplus/Makefile` 的 `GCOV_PROFILE := y`）。
+  4. **Built-in `initcall` 顺序**：`crypto/lz4kd.c` 与 `lib/lz4k_oplus/lz4k.c` 由 `module_init()` 改为 `subsys_initcall()`（`.initcall4.init`），确保在 `drivers/block/zram` 初始化前完成算法注册。
+  5. **无 `lzo-rle` / 无 `zstdn`**：4.19 仅包含 `lzo`（不含 5.1 新增的 `lzo-rle`），默认选择回退至 `ZRAM_DEF_COMP_LZO`；未移植 GKI `kernel/module.c` 黑名单 / `bad_version` 补丁。
+  6. **`CONFIG_HYBRIDSWAP` 与 `CONFIG_ZRAM_WRITEBACK` 互斥**：`luk` 与 `TropsPK` 启用了 `CONFIG_HYBRIDSWAP=y`（依赖 `!ZRAM_WRITEBACK`）。`configure_zram_defconfig.sh` 在检测到 `CONFIG_HYBRIDSWAP=y` 或传 `--no-writeback` 时自动跳过 `CONFIG_ZRAM_WRITEBACK=y`。
+  7. **`TropsPK` `fs/incfs/data_mgmt.c` 单行调用差异**：同时适配多行（LOS/crDroid/luk）与单行（TropsPK）两种 `LZ4_decompress_safe` 形式。
+  8. **NonGKI 安全 ZRAM 辅助模块（`zram-module/`）**：参考 `ZRAM.zip`，但面向内置 `CONFIG_ZRAM=y` 不执行 `rmmod`/`insmod`；切换前先校验 `/sys/block/zram0/comp_algorithm`，失败不破坏现有 swap 并自动回退 `lz4`，日志输出至 `/data/adb/zram_module.log`。
+  9. **工作流输入上限**：所有分支仅新增 `lz4_update`（默认 `true`）与 `zram_config`（默认 `1/lz4kd/8589934592`）2 个输入，全部分支 `workflow_dispatch.inputs` ≤ 9（满足 GitHub 10 个上限）。
+- **验证结果**：
+  - `los` / `crdroid` / `luk` / `tropspk` / `ksu_pin (4238ee49a84b)` 五棵内核树脚本应用与幂等性断言全部通过。
+  - 真实 ARM64 Clang 交叉编译（`los`、`luk`、`tropspk`）：`lib/lz4/`、`lib/lz4k/`、`lib/lz4kd/`、`lib/lz4k_oplus/`、`crypto/{lz4,lz4hc,lz4k,lz4kd,842,zstd,deflate}.o`、`drivers/block/zram/`、`fs/incfs/data_mgmt.o`、`lib/decompress_unlz4.o` 及 `los` `fs/erofs/decompressor.o` 全部 **0 error, 0 warning**；`los` 验证 `CONFIG_CFI_CLANG=y` + `CONFIG_SHADOW_CALL_STACK=y` + `CONFIG_ZRAM_WRITEBACK=y`；`luk` 验证 `CONFIG_CC_WERROR=y` + `CONFIG_HYBRIDSWAP=y` + `CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m`；`tropspk` 验证 `CONFIG_HYBRIDSWAP=y` + `CONFIG_OPLUS_ZRAM_OPT=y`。

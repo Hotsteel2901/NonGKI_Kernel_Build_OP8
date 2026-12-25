@@ -159,3 +159,11 @@
 - [BakaSU](https://github.com/Baka-SU/BakaSU) / [SuSFS](https://gitlab.com/simonpunk/susfs4ksu) / [Re:Kernel](https://github.com/myflavor/ReKernel-X) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
 
 DroidSpaces v7.6.0 使用 Non-GKI 配置。需要在容器内使用 UFW 或 Fail2Ban 时，可将 Actions 仓库变量 `DROIDSPACES_FIREWALL` 设为 `true`，额外合并 `Patches/Droidspaces/firewall.config`。默认关闭。
+
+## LZ4 1.10.0 + ARMv8 NEON 与 ZRAM 扩展算法
+
+参考 [Numbersf/Action-Build](https://github.com/Numbersf/Action-Build) 的上游来源与实现，面向 OnePlus 8（Linux 4.19 NonGKI 内置 `CONFIG_ZRAM=y`）提供可选集成：
+
+- **`lz4_update`**（默认 `true`）：通过 `Patches/ZRAM/apply_lz4_419.sh` 将 `lib/lz4/` 升级至 `Numbersf/lz4_oplus`（LZ4 1.10.0 + ARMv8 NEON），已修复 4.19 `lz4armv8.S` 的 `SYM_FUNC_*` 兼容宏与 Shadow Call Stack `x18` 寄存器踩踏问题（改用 `w6`/`x6`），同时覆盖 `crypto/lz4{,hc}.c` 与 `fs/incfs/data_mgmt.c`。
+- **`zram_config`**（默认 `'1/lz4kd/8589934592'`，填 `0` 关闭）：通过 `Patches/ZRAM/apply_zram_algos_419.sh` 集成 `SukiSU-Nova/SukiSU_patch` 的 `lz4k` / `lz4kd` / `lz4k_oplus`，并启用全部 9 种 Linux 4.19 支持的算法：`lz4`、`lz4hc`、`lz4k`、`lz4kd`、`lz4k_oplus`、`zstd`、`842`、`deflate`、`lzo`（4.19 不含 `lzo-rle` 与 `zstdn`）。自动兼容 `luk` / `TropsPK` 的 `CONFIG_HYBRIDSWAP=y`（跳过互斥的 `CONFIG_ZRAM_WRITEBACK=y`）。
+- **ZRAM 辅助模块（`zram-module/`）**：随构建产物打包 `ZRAM-Module-*.zip`（并在 Release 中自动上传），适配内置 `CONFIG_ZRAM=y`（不执行 `rmmod`/`insmod`），切换前先校验 `/sys/block/zram0/comp_algorithm` 防止失活，支持在管理器点击 Action 热重载；日志见 `/data/adb/zram_module.log`。
