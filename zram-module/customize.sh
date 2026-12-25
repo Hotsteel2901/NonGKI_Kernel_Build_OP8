@@ -17,10 +17,13 @@ if [ -d "$OLD_ZRAM_DIR" ]; then
   cp -af "$OLD_ZRAM_DIR/." "$ZRAM_DIR/"
 fi
 
-if [ -f "$MODPATH/config.prop" ]; then
-  . "$MODPATH/config.prop"
-  ui_print ">> 目标算法: ${ZRAM_ALGO:-unset}"
-  ui_print ">> 目标大小: ${ZRAM_SIZE:-unset}"
+if [ -f "$MODPATH/zram_common.sh" ] && [ -f "$MODPATH/config.prop" ]; then
+  . "$MODPATH/zram_common.sh"
+  if zram_load_config "$MODPATH/config.prop"; then
+    ui_print ">> 目标算法: ${ZRAM_ALGO:-unset}"
+    ui_print ">> 目标大小: ${ZRAM_SIZE:-unset}"
+    ui_print ">> 优先级: ${ZRAM_PRIORITY:-auto}"
+  fi
 fi
 
 if [ -r /sys/block/zram0/comp_algorithm ]; then
@@ -29,12 +32,8 @@ else
   ui_print ">> 未检测到 /sys/block/zram0/comp_algorithm（重启后生效）"
 fi
 
-if [ -f "$MODPATH/service.sh" ]; then
-  chmod 755 "$MODPATH/service.sh"
-fi
-if [ -f "$MODPATH/action.sh" ]; then
-  chmod 755 "$MODPATH/action.sh"
-fi
-if [ -f "$MODPATH/post-fs-data.sh" ]; then
-  chmod 755 "$MODPATH/post-fs-data.sh"
-fi
+for f in zram_common.sh service.sh action.sh post-fs-data.sh; do
+  if [ -f "$MODPATH/$f" ]; then
+    chmod 755 "$MODPATH/$f"
+  fi
+done
