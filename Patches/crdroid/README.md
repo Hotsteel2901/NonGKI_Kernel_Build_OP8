@@ -164,3 +164,9 @@ Actions → **Build crDroid OnePlus 8 Kernel (BakaSU + SUSFS + DroidSpaces)** �
 - `stage3` = 全部三个组件（推荐）
 
 产物为 AnyKernel3 刷机包，按名称区分 stage。
+
+## LZ4 1.10.0 + NEON 与 ZRAM 扩展算法（2026-12-25）
+
+- `build-crdroid-op8.yml` 已新增 `lz4_update`（默认 `true`）与 `zram_config`（默认 `'1/lz4kd/8589934592'`），在 `stage2` 与 `stage3` 生效（`stage1` 保持纯 BakaSU 基线）。
+- `lz4armv8.S` 已强制使用 `w6`/`x6` 规避 crDroid `CONFIG_SHADOW_CALL_STACK=y` 下的 `x18` 踩踏风险，并保留 `CONFIG_CFI_CLANG=y` 兼容。
+- `stage2`/`stage3` 均会打包并上传 `ZRAM-Module-crdroid-stage{2,3}-*-<algo>.zip`。

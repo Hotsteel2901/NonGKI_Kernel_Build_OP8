@@ -1,0 +1,11 @@
+# 目标 ZRAM 压缩算法（必须与内核 /sys/block/zram0/comp_algorithm 输出一致）
+# NonGKI 4.19 内置支持: lz4 lz4hc lz4k lz4kd lz4k_oplus zstd 842 deflate lzo
+# 注意: Linux 4.19 不包含 lzo-rle 与 zstdn
+ZRAM_ALGO=lz4kd
+
+# ZRAM 容量（支持纯字节数或 G/M 后缀，例如 8G / 12G / 512M）
+# 常用字节值: 4294967296(4G) 6442450944(6G) 8589934592(8G) 12884901888(12G) 17179869184(16G)
+ZRAM_SIZE=8589934592
+
+# 可选 swapon 优先级（留空使用系统默认）
+ZRAM_PRIORITY=
