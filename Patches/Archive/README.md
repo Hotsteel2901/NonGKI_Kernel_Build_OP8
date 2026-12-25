@@ -452,3 +452,20 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
 - **验证结果**：
   - `los` / `crdroid` / `luk` / `tropspk` / `ksu_pin (4238ee49a84b)` 五棵内核树脚本应用与幂等性断言全部通过。
   - 真实 ARM64 Clang 交叉编译（`los`、`luk`、`tropspk`）：`lib/lz4/`、`lib/lz4k/`、`lib/lz4kd/`、`lib/lz4k_oplus/`、`crypto/{lz4,lz4hc,lz4k,lz4kd,842,zstd,deflate}.o`、`drivers/block/zram/`、`fs/incfs/data_mgmt.o`、`lib/decompress_unlz4.o` 及 `los` `fs/erofs/decompressor.o` 全部 **0 error, 0 warning**；`los` 验证 `CONFIG_CFI_CLANG=y` + `CONFIG_SHADOW_CALL_STACK=y` + `CONFIG_ZRAM_WRITEBACK=y`；`luk` 验证 `CONFIG_CC_WERROR=y` + `CONFIG_HYBRIDSWAP=y` + `CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m`；`tropspk` 验证 `CONFIG_HYBRIDSWAP=y` + `CONFIG_OPLUS_ZRAM_OPT=y`。
+- **实机踩坑与修复（`ZRAM-Module` `v1.4.0-nongki` → `v1.4.1-nongki`）**：
+  - **实机现象**（OP8 Android 17 / `4.19.325-perf-g98a7970af`，`sukisu-nova` 实机刷入成功，9 算法全部注册且 `lz4kd` 正常读写 1.6GB+、压缩率 44.4%）：
+    1. 点击模块 `action.sh` 时，当前 `zram0` 已是 `[lz4kd]` / `8589934592`，却打印 `[!] 设置 'lz4kd' 失败，回退到 lz4` → `mkswap` 仍执行 → 最终算法仍是 `[lz4kd]`。
+    2. 随后 NoActive 显示 `虚拟内存 (Swap): 0.33 / 0.33 GB`（满红），2 分钟后 Scene 显示 `/proc/swaps` 仍有 `/dev/block/zram0 8191 MB (prio -2)` 但 `/proc/meminfo` 为 `SwapTotal: 136 kB / SwapFree: 0 kB`（`inuse` 从 338MB → 12MB → 136kB 缓慢递减）。
+  - **内核源码级根因**：
+    1. Linux 4.19 `mm/swapfile.c` `SYSCALL_DEFINE1(swapoff)` 在进入 `try_to_unuse()` 前清除 `SWP_WRITEOK` 并从 `total_swap_pages`/`nr_swap_pages` 扣除 `p->pages`；期间 `si_swapinfo()` 上报 `SwapTotal = inuse_pages`、`SwapFree = 0`。因 4.19 的 `try_to_unuse()` 为按页扫全进程 `mmlist` 的 O(pages × mms) 实现（5.7 才重构），在线 `swapoff` 1.6GB 已用 ZRAM 需数分钟，期间整个系统 `SwapFree == 0`。
+    2. `v1.4.0` `action.sh` 在配置已一致时仍无条件触发 `swapoff`，且未加锁、未检测后台 draining 状态；并发或重复调用时第二次 `swapoff` 因 `!SWP_WRITEOK` 立刻返回 `-EINVAL` 被 `2>/dev/null || true` 吞掉，紧接着 `reset`/`comp_algorithm`/`disksize` 全返回 `-EBUSY`（`action.sh` 未做 `exec 2>&1` 导致 stderr 被管理器吞掉），误报 `[!] 设置 'lz4kd' 失败，回退到 lz4`，并在 swap 仍活跃/回收期间危险执行了 `mkswap /dev/block/zram0`。
+    3. `v1.4.0` 沿用上游 GKI 的 `echo 0 > /sys/block/zram0/disksize`，在 Linux 4.19 `disksize_store()` 中恒返回 `-EINVAL`（`if (!disksize) return -EINVAL;`）。
+    4. Android `/system/bin/sh`（`mksh`）使用 32 位有符号整数算术，`num * 1024 * 1024 * 1024` 解析 `8G` 等带后缀容量时会溢出成 `0`。
+  - **修复（`v1.4.1-nongki`，新增共享库 `zram-module/zram_common.sh`）**：
+    - 移除无效的 `echo 0 > /sys/block/zram0/disksize`；`action.sh` 加 `exec 2>&1` 并同步写 `/data/adb/zram_module.log`。
+    - 纯 POSIX 32 位安全算术（全部换算为 KB + 逐位除 1024，零 `awk` 依赖）与防 CRLF `config.prop` 解析器。
+    - 原子锁目录 `/data/adb/.zram_module.lock`（带存活 PID 校验）+ 内核 draining 检测（`SwapActive && SwapFree==0 && SwapTotal < zram0_size` 或 `pidof swapoff`）。
+    - `action.sh` 在当前算法与容量已匹配 `config.prop` 时直接打印状态（含 `mm_stat` 压缩率）并跳过停用；确需切换时先校验可用物理内存余量并提示 4.19 `swapoff` 耗时。
+    - `swapoff` 失败或 `/proc/swaps` 未退出时立刻中止，绝不在活跃 swap 上执行 `reset`/`mkswap`；`reset` 最多重试 10 次并强制校验 `/sys/block/zram0/initstate == 0`，失败时恢复原 `swapon`。
+    - `config.prop` 默认 `ZRAM_PRIORITY=32758`（对齐 QCOM/LineageOS `init.qcom.post_boot.sh`）；`service.sh` 开机后等待 `vendor post_boot` 完成 zram 初始化（5~15s）再接管。
+
