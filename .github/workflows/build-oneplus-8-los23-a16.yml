@@ -26,6 +26,16 @@ on:
         required: false
         type: boolean
         default: false
+      lz4_update:
+        description: '升级 LZ4/LZ4HC 至上游 1.10.0 + ARMv8 NEON 加速 (Numbersf/lz4_oplus, 默认开启)'
+        required: false
+        type: boolean
+        default: true
+      zram_config:
+        description: 'ZRAM 扩展算法 (0关闭1开启/算法/字节大小; 如 1/lz4kd/8589934592, 可选 lz4/lz4hc/lz4k/lz4kd/lz4k_oplus/zstd/842/deflate/lzo)'
+        required: false
+        type: string
+        default: '1/lz4kd/8589934592'
     # 把「实际参与编译的内核 commit」向上暴露给 build-kernel / build-release，
     # 让 release tag 能精确打在这个 commit 上，而不是 release job 自己
     # checkout 出来的 HEAD（两者的 commit 在并发/后续提交场景下可能不同）。
@@ -50,6 +60,16 @@ on:
         required: true
         type: boolean
         default: false
+      lz4_update:
+        description: '升级 LZ4/LZ4HC 至上游 1.10.0 + ARMv8 NEON 加速 (Numbersf/lz4_oplus, 默认开启)'
+        required: true
+        type: boolean
+        default: true
+      zram_config:
+        description: 'ZRAM 扩展算法 (0关闭1开启/算法/字节大小; 如 1/lz4kd/8589934592, 可选 lz4/lz4hc/lz4k/lz4kd/lz4k_oplus/zstd/842/deflate/lzo)'
+        required: false
+        type: string
+        default: '1/lz4kd/8589934592'
 
 env:
   DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
@@ -241,6 +261,64 @@ jobs:
           fi
           TITLE="$TITLE + ${{ env.AK3_TITLE_SUFFIX }}"
 
+
+          # LZ4 1.10.0 + ARMv8 NEON 与 ZRAM 扩展算法校验与解析
+          LZ4_UPD="${{ inputs.lz4_update }}"
+          LZ4_UPD="${LZ4_UPD:-true}"
+          ZRAM_CFG="${{ inputs.zram_config }}"
+          ZRAM_CFG="${ZRAM_CFG:-1/lz4kd/8589934592}"
+
+          ZRAM_ENABLE="false"
+          ZRAM_ALGO=""
+          ZRAM_SIZE=""
+          case "$ZRAM_CFG" in
+            0|0/*)
+              ZRAM_ENABLE="false"
+              ;;
+            1/*/*)
+              IFS='/' read -r _ ZRAM_ALGO ZRAM_SIZE_RAW <<< "$ZRAM_CFG"
+              case "$ZRAM_ALGO" in
+                lz4|lz4hc|lz4k|lz4kd|lz4k_oplus|zstd|842|deflate|lzo) ;;
+                *)
+                  echo "[-] ERROR: unsupported ZRAM algorithm '$ZRAM_ALGO' in zram_config='$ZRAM_CFG'"
+                  echo "[-] Supported: lz4 lz4hc lz4k lz4kd lz4k_oplus zstd 842 deflate lzo"
+                  exit 1
+                  ;;
+              esac
+              case "$ZRAM_SIZE_RAW" in
+                *[gG])
+                  num="${ZRAM_SIZE_RAW%[gG]}"
+                  [[ "$num" =~ ^[0-9]+$ ]] && [ "$num" -gt 0 ] || { echo "[-] ERROR: invalid ZRAM size '$ZRAM_SIZE_RAW'"; exit 1; }
+                  ZRAM_SIZE=$((num * 1024 * 1024 * 1024))
+                  ;;
+                *[mM])
+                  num="${ZRAM_SIZE_RAW%[mM]}"
+                  [[ "$num" =~ ^[0-9]+$ ]] && [ "$num" -gt 0 ] || { echo "[-] ERROR: invalid ZRAM size '$ZRAM_SIZE_RAW'"; exit 1; }
+                  ZRAM_SIZE=$((num * 1024 * 1024))
+                  ;;
+                *)
+                  [[ "$ZRAM_SIZE_RAW" =~ ^[0-9]+$ ]] && [ "$ZRAM_SIZE_RAW" -gt 0 ] || { echo "[-] ERROR: invalid ZRAM size '$ZRAM_SIZE_RAW'"; exit 1; }
+                  ZRAM_SIZE="$ZRAM_SIZE_RAW"
+                  ;;
+              esac
+              ZRAM_ENABLE="true"
+              ;;
+            *)
+              echo "[-] ERROR: invalid zram_config format '$ZRAM_CFG' (expected '0' or '1/<algo>/<size>')"
+              exit 1
+              ;;
+          esac
+
+          echo "LZ4_UPDATE=$LZ4_UPD" >> $GITHUB_ENV
+          echo "ZRAM_ENABLE=$ZRAM_ENABLE" >> $GITHUB_ENV
+          echo "ZRAM_ALGO=$ZRAM_ALGO" >> $GITHUB_ENV
+          echo "ZRAM_SIZE=$ZRAM_SIZE" >> $GITHUB_ENV
+          echo "LZ4 / ZRAM selection:"
+          echo "  LZ4_UPDATE  = $LZ4_UPD"
+          echo "  ZRAM_ENABLE = $ZRAM_ENABLE (algo=${ZRAM_ALGO:-none}, size=${ZRAM_SIZE:-0})"
+
+          if [ "$LZ4_UPD" = "true" ]; then TITLE="$TITLE + LZ4 1.10"; fi
+          if [ "$ZRAM_ENABLE" = "true" ]; then TITLE="$TITLE + ZRAM($ZRAM_ALGO)"; fi
           echo "AK3_TITLE=$TITLE" >> $GITHUB_ENV
           echo "[+] AK3 title will be: $TITLE"
 
@@ -393,6 +471,21 @@ jobs:
           # Only ${{ env.DEVICE_NAME }} use it.
           cd $GITHUB_WORKSPACE/device_kernel
 
+      - name: ⚡ Upgrade LZ4/LZ4HC (1.10.0 + ARMv8 NEON)
+        if: env.LZ4_UPDATE == 'true'
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          bash /tmp/Patches/ZRAM/apply_lz4_419.sh
+
+      - name: 🗜️ Patch ZRAM Compression Algorithms
+        if: env.ZRAM_ENABLE == 'true'
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          bash /tmp/Patches/ZRAM/apply_zram_algos_419.sh
+          bash /tmp/Patches/ZRAM/configure_zram_defconfig.sh \
+            "./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}" \
+            "${ZRAM_ALGO}"
+
       - name: 🧰 Patch Kernel of Re:Kernel
         uses: ./.github/workflows/patch-rekernel
 
@@ -404,6 +497,23 @@ jobs:
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
+
+      - name: 📦 Package ZRAM Auxiliary Module
+        if: env.ZRAM_ENABLE == 'true'
+        run: |
+          bash /tmp/Patches/ZRAM/package_zram_module.sh \
+            "$GITHUB_WORKSPACE/zram-module" \
+            "$GITHUB_WORKSPACE/ZRAM-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}-${ZRAM_ALGO}.zip" \
+            "${ZRAM_ALGO}" \
+            "${ZRAM_SIZE}"
+
+      - name: ⬆️ Upload ZRAM Auxiliary Module
+        if: env.ZRAM_ENABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZRAM-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}-${{ env.ZRAM_ALGO }}
+          path: ZRAM-Module-*.zip
+          if-no-files-found: error
 
       - name: 🖼️ Generate DTB (kona + kona-v2 + kona-v2.1)
         run: |

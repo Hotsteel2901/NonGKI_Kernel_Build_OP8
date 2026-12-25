@@ -246,3 +246,10 @@ OOS 的 `oplus_connectivity_routerboost.ko` 等模块以 `=m` 产出,
   用更老的 clang 编译遇到新 warning 报错, 属工具链差异, 不影响 GitHub Actions 构建
 - DroidSpaces 与 SUSFS 同时启用时, 上游提示可能影响 DroidSpaces 部分功能
   (`enable_droidspaces` 输入可关闭)
+
+## LZ4 1.10.0 + NEON 与 ZRAM 扩展算法（2026-12-25）
+
+- `build-luk-op8.yml` 已新增 `lz4_update`（默认 `true`）与 `zram_config`（默认 `'1/lz4kd/8589934592'`）。
+- 启用 `CONFIG_HYBRIDSWAP=y` 时，`configure_zram_defconfig.sh` 自动传入 `--no-writeback`，避免触发 `!ZRAM_WRITEBACK` 依赖冲突。
+- `lib/lz4*`、`lib/lz4k*`、`lib/lz4k_oplus` Makefile 已追加 `-Wno-error`，保留 luk 树 `CONFIG_CC_WERROR=y` 与 `CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m` 不变。
+- 随产物打包上传 `ZRAM-Module-instantnoodle-luk-<algo>.zip`（内置 ZRAM 安全版）。

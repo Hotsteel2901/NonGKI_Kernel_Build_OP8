@@ -48,6 +48,16 @@ on:
         required: true
         type: boolean
         default: false
+      lz4_update:
+        description: '升级 LZ4/LZ4HC 至上游 1.10.0 + ARMv8 NEON 加速 (Numbersf/lz4_oplus, 默认开启)'
+        required: true
+        type: boolean
+        default: true
+      zram_config:
+        description: 'ZRAM 扩展算法 (0关闭1开启/算法/字节大小; 如 1/lz4kd/8589934592, 可选 lz4/lz4hc/lz4k/lz4kd/lz4k_oplus/zstd/842/deflate/lzo)'
+        required: false
+        type: string
+        default: '1/lz4kd/8589934592'
 
 jobs:
   build-kernel:
@@ -61,6 +71,8 @@ jobs:
       susfs_enable: ${{ inputs.susfs_enable }}
       vfs_hybridmount: ${{ inputs.vfs_hybridmount }}
       vfs_nomount: ${{ inputs.vfs_nomount }}
+      lz4_update: ${{ inputs.lz4_update }}
+      zram_config: ${{ inputs.zram_config }}
 
   release-kernel:
     name: "Step Release Kernel"
@@ -265,6 +277,8 @@ jobs:
           echo "- Kernel commit / 内核提交: \`$TAG_TARGET\`" >> $GITHUB_ENV
           echo "- Package format / 包格式: \`$PACK_METHOD\`" >> $GITHUB_ENV
           echo "- VFS backend / VFS 后端: \`$VFS_LABEL\`" >> $GITHUB_ENV
+          echo "- LZ4 1.10.0 + NEON / LZ4 升级: \`${{ inputs.lz4_update }}\`" >> $GITHUB_ENV
+          echo "- ZRAM config / ZRAM 配置: \`${{ inputs.zram_config }}\`" >> $GITHUB_ENV
           echo "" >> $GITHUB_ENV
           echo "**Component versions / 组件版本**" >> $GITHUB_ENV
           echo "" >> $GITHUB_ENV
@@ -287,7 +301,8 @@ jobs:
       - name: Upload Release Assets Dynamically
         run: |
           # Loop through all files in the downloaded-artifacts directory
-          for file in ./downloaded-artifacts/Kernel-*/*; do
+          shopt -s nullglob
+          for file in ./downloaded-artifacts/Kernel-*/* ./downloaded-artifacts/ZRAM-Module*/*; do
               # Skip directories
               if [ -d "$file" ]; then
                   continue
