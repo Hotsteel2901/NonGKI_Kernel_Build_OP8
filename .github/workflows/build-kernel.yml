@@ -33,6 +33,16 @@ on:
         required: false
         type: boolean
         default: false
+      lz4_update:
+        description: '升级 LZ4/LZ4HC 至上游 1.10.0 + ARMv8 NEON 加速 (Numbersf/lz4_oplus, 默认开启)'
+        required: false
+        type: boolean
+        default: true
+      zram_config:
+        description: 'ZRAM 扩展算法 (0关闭1开启/算法/字节大小; 如 1/lz4kd/8589934592, 可选 lz4/lz4hc/lz4k/lz4kd/lz4k_oplus/zstd/842/deflate/lzo)'
+        required: false
+        type: string
+        default: '1/lz4kd/8589934592'
     # 透传下层 build-oneplus-8-los23-a16.yml 导出的「实际构建 commit」，
     # 供 build-release.yml 把 tag 精确打在该 commit 上。
     outputs:
@@ -64,6 +74,16 @@ on:
         required: true
         type: boolean
         default: false
+      lz4_update:
+        description: '升级 LZ4/LZ4HC 至上游 1.10.0 + ARMv8 NEON 加速 (Numbersf/lz4_oplus, 默认开启)'
+        required: true
+        type: boolean
+        default: true
+      zram_config:
+        description: 'ZRAM 扩展算法 (0关闭1开启/算法/字节大小; 如 1/lz4kd/8589934592, 可选 lz4/lz4hc/lz4k/lz4kd/lz4k_oplus/zstd/842/deflate/lzo)'
+        required: false
+        type: string
+        default: '1/lz4kd/8589934592'
 
 jobs:
   # OnePlus 8 (LineageOS 23.2)
@@ -82,3 +102,5 @@ jobs:
       susfs_enable: ${{ inputs.susfs_enable }}
       vfs_hybridmount: ${{ inputs.vfs_hybridmount }}
       vfs_nomount: ${{ inputs.vfs_nomount }}
+      lz4_update: ${{ inputs.lz4_update }}
+      zram_config: ${{ inputs.zram_config }}
