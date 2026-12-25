@@ -65,6 +65,7 @@ LISTING="$(unzip -l "$OUT_ZIP_ABS")"
 for req in \
   "module.prop" \
   "config.prop" \
+  "zram_common.sh" \
   "service.sh" \
   "action.sh" \
   "customize.sh" \
