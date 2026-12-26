@@ -7,51 +7,50 @@
 
 | 组件 | 说明 |
 |---|---|
-| BakaSU | KernelSU 分支 (原 ReSukiSU), CONFIG_KSU_SUSFS (inline hook) 模式 |
-| SUSFS v2.4.0 | 官方 gki v2.4.0 + JackA1ltman 实证的 4.19 适配 (i_state 标志位 / p->state=0 / 旧 fsnotify API) |
+| FinaSU | [LyraVoid/FinaSU](https://github.com/LyraVoid/FinaSU) (`master`, Linux 4.19 NonGKI 内置移植), 含 `preinit` runner (`KSU_REQUIRE_PREINIT=1`)、官方 Release 管理器签名、默认 `SUSFS Inline` 后端（关闭 SUSFS / LKM 模式自动切换原生 `Tracepoint`） |
+| SUSFS v2.4.0 | 官方 gki v2.4.0 + JackA1ltman 实证的 4.19 适配（含 `PRIORITY_UID_FILTER` 与路径 UID 过滤），另支持外置 `SUSFS-LKM` |
 | Hybrid Mount VFS | `fs/hybridmount` 4.19 内置移植 (keyring 魔数 `"hm1"`), **默认开启** |
 | NoMount VFS | `fs/nomount` 内置集成, 走上游 `kernel/setup.sh` (keyring 魔数 `"NOMOUNT"`), 默认关闭 |
 | ReKernel-X | v1.6 4.19 移植 (内置驱动), CONFIG_REKERNEL_X=y |
 | DroidSpaces | cgroup 前缀隐藏 + Non-GKI 配置 (含 USER_NS) |
 | Baseband Guard | 分区写保护 LSM |
+| LZ4 1.10 + ZRAM | LZ4 1.10.0 + ARMv8 NEON（修复 4.19 SCS `x18` 踩踏）+ 9 种 ZRAM 算法 + `ZRAM-Module` |
 
 ## 使用方法
 
 1. **Fork 本仓库** 到你自己的 GitHub 账号
 2. **Settings → Actions → General → Workflow permissions** 选择 `Read and write permissions`
-3. 进入 **Actions** 页, 选择 `Build Kernel` 工作流, 点 **Run workflow** (或直接 push 触发)
+3. 进入 **Actions** 页, 选择 `Build Kernel` 工作流, 切换到 **`FinaSU`** 分支后点 **Run workflow**
 4. 构建完成后在 **Actions → 本次运行 → Artifacts** 下载 zip。本包为 **AnyKernel3** 格式, 刷入步骤:
    - 重启到 recovery (TWRP / Lineage Recovery / crDroid Recovery)
    - **Apply update (应用更新)** → **Apply from ADB (从 ADB 应用)**, 然后执行 `adb sideload NonGKI_Kernel_<代号>_<构建号>.zip`
    - 重启进入系统
    - 仅替换内核镜像, **不会清空** `/data`; 刷入前建议**备份原厂 `boot.img`** 以便回滚
    - 本包**与 Magisk 不兼容**, 请勿与 Magisk 一起刷入
-5. 安装 **[BakaSU Manager](https://github.com/Baka-SU/BakaSU/releases)** 并验证: 显示 **SUSFS 2.4.0**, 授权/模块功能正常.
-
-> 上游 ReSukiSU 项目已更名/迁移为 **[BakaSU](https://github.com/Baka-SU/BakaSU)** (原 `ReSukiSU/ReSukiSU`
-> 组织已归档; GitHub 保留永久重定向, 旧地址仍可访问)。本仓库现已直接指向新地址。
+5. 安装 **[FinaSU Manager](https://github.com/LyraVoid/FinaSU/releases)** 并验证: 显示 **Built-In**（`SUSFS Inline` 或 `Tracepoint`）、**SUSFS 2.4.0**，授权/模块功能正常。
 
 ## 补丁说明 (Patches/)
 
 | 文件 | 内容 | 应用时机 |
 |---|---|---|
+| `Patches/FinaSU/apply_finasu_419.sh` | FinaSU 驱动 Linux 4.19 适配脚本（`compat_419.{h,c}`、SELinux `flex_array`/`policydb`、`selinux_hide`、`patch_memory` `pud_sect`/`pmd_sect`、`fsnotify`、`seccomp`、`file_wrapper`、`path_hide`、`preinit/runner` UAPI、`ld.lld` 链接兼容及 `CMD_SUSFS_SET_SUS_PATH_UID_FILTER`） | 工作流自定义步骤 |
+| `Patches/FinaSU/finasu_susfs_inline_hooks_419.patch` | FinaSU SUSFS Inline 12 处内核入口补丁（含 `ksu_setup_preinit_file` / `ksu_preinit_handle_post_execveat` 失败回退、1 参 `ksu_handle_sys_read`，通过上游 `check_susfs_inline.sh` 校验） | 工作流自定义步骤（`SUSFS_ENABLE=true`） |
 | `Patches/Patch/susfs_patch_to_4.19.patch` | SUSFS v2.4.0 全部内核侧代码 (susfs.c/namei/namespace/proc/statfs/mm/kallsyms/avc/cmdline 等) | patch-susfs 动作 |
-| `Patches/Patch/resukisu_inline_hooks.patch` | BakaSU SUSFS inline 模式官方内联钩子: exec / open / read_write / stat / input / reboot / setresuid (另含 fs/stat.c SUS_KSTAT 与 kernel/sys.c uname 伪装片段) | 工作流自定义步骤 |
 | `Patches/Patch/hybridmount_patch_to_4.19.patch` | Hybrid Mount VFS 子系统 (`fs/hybridmount`, keyring 魔数 `"hm1"`) | 工作流自定义步骤 (受 `VFS_HYBRIDMOUNT` 控制) |
 | *(NoMount)* | 本仓库无补丁文件, 直接拉上游 `kernel/setup.sh` | 工作流自定义步骤 (受 `VFS_NOMOUNT` 控制) |
 | `Patches/RekernelX/rkx-4.19.patch` | ReKernel-X 4.19 移植 (drivers/rekernel_x/ + binder + signal + genl,由 patch-rekernel 接入 Kconfig/Makefile) | patch-rekernel 动作 |
 | `Patches/Droidspaces/*` | droidspaces.config (配置) + cgroup 前缀 cocci + xt_qtaguid panic 修复 cocci | patch-droidspaces 动作 |
+| `Patches/ZRAM/*` | LZ4 1.10.0 ARMv8 NEON 升级与 ZRAM 9 种扩展算法适配脚本 | 工作流自定义步骤 |
 
-> 说明: 补丁基于生成时 lineage-23.2 最新提交 (当前 `66e230426430`) 生成; 工作流使用**最新**内核源码
+> 说明: 补丁基于生成时 lineage-23.2 最新提交生成; 工作流使用**最新**内核源码
 > (不固定 checkout), 常规偏移下 `patch -p1` 自动应用。若 LineageOS 上游更新导致 reject, 请基于新 tip 重新生成:
 > ```bash
 > git diff <新base> -- <susfs相关文件> > Patches/Patch/susfs_patch_to_4.19.patch
 > ```
 >
-> 内联钩子与 Jack 的官方 `susfs_inline_hook_patches.sh` (SUSFS v2.3.00+ 官方内联钩子) 对齐:
-> 7 个钩子均通过 BakaSU `inline_hook_check.mk` 的编译期校验 (static_key 门控)。
-> 因 4.19 的 `__do_execve_file()` 成功路径在 `out_free:` 之前提前返回, `ksu_handle_post_execveat_sucompat`
-> 钩子置于 exec 成功路径 (su fd 必须在 exec 进 ksud 之后安装; 与官方 5.10 `do_execveat_common` 布局语义等价)。
+> FinaSU SUSFS Inline 钩子严格匹配 `LyraVoid/FinaSU` `kernel/tools/check_susfs_inline.sh` 所需的全部 12 个入口点，
+> 并由 `#ifdef CONFIG_KSU_HOOK_SUSFS_INLINE` 门控（`kernel/reboot.c` 由 `#ifdef CONFIG_KSU_SUSFS` 门控）；
+> 关闭 SUSFS 或启用 `susfs_lkm=true` 时自动切换 FinaSU 原生 `CONFIG_KSU_HOOK_TRACEPOINT=y` 后端，无需手动 syscall 钩子。
 >
 > Hybrid Mount VFS 已同步上游 `Hybrid-Mount/meta-hybrid_mount` **`dev`** 分支（2026-12-24，`157ca21` / v6.3.0）的内核侧
 > `module/vfs/src/hybridmount.{c,h}`：含 `inode_users` / `refs` 生命周期重构（防被劫持 inode 被回收的
@@ -125,19 +124,17 @@
 - `KERNEL_SOURCE/Branch`: LineageOS 官方仓库 `lineage-23.2`
 - `MERGE_CONFIG_FILES: vendor/oplus.config` — **必须保留** (schgm-flash.c 需要 CONFIG_OPLUS_SM8250_CHARGER)
 - `VFS_HYBRIDMOUNT / VFS_NOMOUNT` — 互斥, 详见上一节
-- `KERNELSU_AUTO_FORK: resukisu` — 自动获取最新 BakaSU
+- `KERNELSU_AUTO_FORK: finasu` (`KERNELSU_METHOD: manual`) — 自动以 `--filter=blob:none` 拉取最新 `LyraVoid/FinaSU` `master` 分支并保留完整提交历史（计算 `KSU_VERSION = 30000 + count`）
+- `EXTRA_CMDS`: 内置 `KSU_REQUIRE_PREINIT=1` 与 FinaSU 官方 Release 管理器 v2 签名（`KSU_EXPECTED_SIZE2=0x02cc`、`KSU_EXPECTED_HASH2=2d89b50a...`、`KSU_SECOND_SIGNATURE_RELEASE=1`）
 - dtb: 构建后自定义步骤拼接 `kona.dtb + kona-v2.dtb + kona-v2.1.dtb` → `dtb.img` (与官方 DTB_SZ 一致)
 - dtbo: 不打包 (NEED_DTBO=false, 沿用系统分区的 dtbo)
 
 ## 与 Jack 原版格式的差异（有意为之）
 
-- `patch-no-kprobe` 步骤/动作未采用: 其 `susfs_inline_hook_patches.sh` 即 Jack 的官方内联钩子实现
-  (SUSFS v2.3.00+, 与 BakaSU inline 模式兼容), 本仓库以等价内容固化为
-  `resukisu_inline_hooks.patch` (保持补丁化流程、便于审查与固定应用顺序);
-  该脚本的 selinuxfs 静态符号移除部分因本内核 CONFIG_KALLSYMS_ALL=y 会跳过, 无实际作用
+- FinaSU 4.19 兼容与 SUSFS Inline 钩子收口在 `Patches/FinaSU/`：`apply_finasu_419.sh` 负责 4.19 API 适配，`finasu_susfs_inline_hooks_419.patch` 负责 12 处入口点并通过 `check_susfs_inline.sh` 校验；关闭 SUSFS 或启用 `susfs_lkm=true` 时切换为 FinaSU 原生 `Tracepoint` 后端，不再调用 `syscall_hook_patches.sh`
+- `build-process/action.yml` 在编译 FinaSU 前自动执行 `make headers_install`（生成 `out/usr/include` 供 `preinit/runner.elf` 编译内嵌）与 `make security/selinux/`（提前生成 `flask.h`）
 - 仅保留 4.19 版本的 susfs 补丁 (设备内核版本固定, 无需 4.4/4.9/5.4 等)
 - ReKernel-X 4.19 直接用补丁集成 (内置), 替换原 Re:Kernel v8.5
-- HOOK_METHOD 变量保留但无实际作用: BakaSU inline 钩子由 resukisu_inline_hooks.patch 提供
 
 ## 补丁记录存档 (Patches/Archive/)
 
@@ -145,18 +142,19 @@
 `0001-resukisu-susfs.patch` (ReSukiSU (现 BakaSU) + SUSFS v2.2.0 完整集成)、
 `0001-rekernel.patch` / `0001-droidspaces-cgroup-prefix.patch` /
 `0001-baseband-guard.patch` / `0001-defconfig.patch` 及 `README.md` (开发记录)。
-工作流实际使用 `Patches/Patch/` 与 `Patches/Rekernel/`, Archive 仅存档。
+工作流实际使用 `Patches/FinaSU/`、`Patches/Patch/`、`Patches/RekernelX/`、`Patches/Droidspaces/`、`Patches/ZRAM/` 与 `Patches/SUSFS-LKM/`，Archive 仅存档。
 
 ## 已知限制
 
 - 构建需要 x86_64 环境 (GitHub Actions 默认 runner 即可)
 - SUSFS v2.4.0 的 OPEN_REDIRECT 实际重定向在 4.19 上不生效 (架构限制, 与官方一致)
+- FinaSU 的 `path_hide` 特性依赖 Linux 5.6+ `openat2`/`struct open_how`，4.19 上自动降级为 `supported=0`（路径隐藏由 SUSFS v2.4.0 承担）
 - 若使用本地构建 (非 GitHub Actions), 内存 ≥ 8G 且用 `make -j2` (手机本体构建严禁 -j8)
 
 ## 鸣谢
 
 - [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) — 项目格式与 4.19 移植方法
-- [BakaSU](https://github.com/Baka-SU/BakaSU) / [SuSFS](https://gitlab.com/simonpunk/susfs4ksu) / [Re:Kernel](https://github.com/myflavor/ReKernel-X) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
+- [FinaSU](https://github.com/LyraVoid/FinaSU) / [BakaSU](https://github.com/Baka-SU/BakaSU) / [SuSFS](https://gitlab.com/simonpunk/susfs4ksu) / [Re:Kernel](https://github.com/myflavor/ReKernel-X) / [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) / [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard)
 
 DroidSpaces v7.6.0 使用 Non-GKI 配置。需要在容器内使用 UFW 或 Fail2Ban 时，可将 Actions 仓库变量 `DROIDSPACES_FIREWALL` 设为 `true`，额外合并 `Patches/Droidspaces/firewall.config`。默认关闭。
 

@@ -1,4 +1,4 @@
-name: Build Oneplus 8 (LineageOS 23.2 A16) (BakaSU+SUSFS Kernel)
+name: Build Oneplus 8 (LineageOS 23.2 A16) (FinaSU+SUSFS Kernel)
 
 # ============================================================================
 # 可复用构建工作流（OnePlus 8 / LineageOS 23.2 A16）
@@ -12,12 +12,12 @@ on:
   workflow_call:
     inputs:
       susfs_enable:
-        description: '集成 SUSFS (默认开启; 关闭则改用 syscall 手动钩子)'
+        description: '集成 SUSFS (默认开启，走 SUSFS Inline 后端；关闭则走 FinaSU 原生 Tracepoint 后端)'
         required: false
         type: boolean
         default: true
       susfs_lkm:
-        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko), false=in-tree 内置'
+        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko, Tracepoint 后端), false=in-tree 内置'
         required: false
         type: boolean
         default: false
@@ -51,12 +51,12 @@ on:
   workflow_dispatch:
     inputs:
       susfs_enable:
-        description: '集成 SUSFS (默认开启; 关闭则改用 syscall 手动钩子)'
+        description: '集成 SUSFS (默认开启，走 SUSFS Inline 后端；关闭则走 FinaSU 原生 Tracepoint 后端)'
         required: true
         type: boolean
         default: true
       susfs_lkm:
-        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko), false=in-tree 内置'
+        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko, Tracepoint 后端), false=in-tree 内置'
         required: true
         type: boolean
         default: false
@@ -89,15 +89,20 @@ env:
 
   # AK3 刷机包在 recovery 里显示的标题行。
   # 格式: 管理器（分支名） + 集成内容 Built By hotsteel
-  # VFS 段由下方 build 步骤按实际启用的后端动态拼进 AK3_TITLE，
-  # 这里只给静态部分（不含 VFS），避免标题与实际集成内容不一致。
+  # SUSFS / VFS / LZ4 / ZRAM 段由下方 Validate 步骤按实际启用项动态拼进 AK3_TITLE，
+  # 避免标题与实际集成内容不一致。
   # 注意: 不要在此定义 AK3_TITLE —— workflow 级 env 会覆盖 GITHUB_ENV 里的
   # 运行时值，导致动态组装的标题失效。AK3_TITLE 由 Validate 步骤写入。
-  AK3_TITLE_PREFIX: "BakaSU (Master) + SUSFS v2.4.0"
+  AK3_TITLE_PREFIX: "FinaSU (FinaSU)"
   AK3_TITLE_SUFFIX: "ReKernel-X + DroidSpaces + Baseband Guard Built By hotsteel"
 
   CUSTOM_CMDS : "CLANG_TRIPLE=aarch64-linux-gnu-"
-  EXTRA_CMDS : ""
+  # FinaSU 官方 release 管理器签名（从 LyraVoid/FinaSU v2.2.0-release.apk 提取的 v2 证书）：
+  #   - KSU_EXPECTED_SIZE2=0x02cc (716 bytes)
+  #   - KSU_EXPECTED_HASH2=2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
+  #   - KSU_SECOND_SIGNATURE_RELEASE=1：启用 slot 2 作为 FinaSU 受信任发布签名（保留默认 slot 1 + CONFIG_KSU_DYNAMIC_MANAGER=y）
+  #   - KSU_REQUIRE_PREINIT=1：强制构建并内嵌 preinit/runner.elf，防止缺失 UAPI 头文件时静默禁用 preinit
+  EXTRA_CMDS : "KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE2=0x02cc KSU_EXPECTED_HASH2=2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458 KSU_SECOND_SIGNATURE_RELEASE=1"
 
   KERNEL_SOURCE : "https://github.com/LineageOS/android_kernel_oneplus_sm8250.git"
   KERNEL_BRANCH : "lineage-23.2"
@@ -119,23 +124,15 @@ env:
   KERNELSU_SOURCE : ""
   KERNELSU_BRANCH : ""
 
-  # 保持 latest: 每次构建都会通过 BakaSU setup.sh (git pull) 拉取最新 main 分支
+  # 保持 latest: 每次构建都会从 LyraVoid/FinaSU master 拉取最新源码（保留 commit 历史以计算真实 KSU_VERSION）
   KERNELSU_AUTO_GET : "true" # if u want easy setting kernelsu, u can true.
-  # 注意: "resukisu" 只是内部标识符(下游有多处分支判断, 改动无收益), 实际仓库指向
-  # Baka-SU/BakaSU, 拼出的 setup.sh 地址为:
-  #   https://raw.githubusercontent.com/Baka-SU/BakaSU/refs/heads/main/kernel/setup.sh
-  KERNELSU_AUTO_FORK : "resukisu" # xxksu, rsuntk, next, resukisu and sukisu
+  KERNELSU_AUTO_FORK : "finasu" # xxksu, rsuntk, next, resukisu, sukisu and finasu
 
-  # SUSFS 由 UI 勾选控制（workflow_dispatch / workflow_call 的 susfs_enable 输入），
-  # 默认开启。关闭时：不应用 SUSFS 补丁，改用 Patches/syscall_hook_patches.sh
-  # 的手动（syscall）钩子，保证 KernelSU 仍可用。
-  # 注意: 直接用 inputs 表达式，而不是在运行时写 GITHUB_ENV —— 因为 workflow 级
-  # env 会覆盖 GITHUB_ENV 的运行时值（见 AK3_TITLE 的说明）。
   # SUSFS 主开关（susfs_enable）分两种方式：
-  #   - built-in（susfs_lkm=false，默认）：打 in-tree SUSFS 补丁 + KernelSU 内联钩子；
-  #     并在 KernelSU 侧“解锁” BakaSU 的 suspend（48fa4bb 的 $(error)，见下）。
-  #   - LKM（susfs_lkm=true）：不打 in-tree SUSFS，改用 syscall 手动钩子；另外编译
-  #     外置 susfs_guard_lkm.ko 并打包成 KernelSU 模块（susfs-lkm-module.zip）。
+  #   - built-in（susfs_lkm=false，默认）：打 in-tree SUSFS v2.4.0 补丁 + FinaSU SUSFS Inline 钩子
+  #     （CONFIG_KSU_SUSFS=y + CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y + CONFIG_KSU_HOOK_SUSFS_INLINE=y）。
+  #   - LKM（susfs_lkm=true）或关闭 SUSFS：使用 FinaSU 原生 Tracepoint 后端（CONFIG_KSU_HOOK_TRACEPOINT=y，
+  #     无需手动 syscall 钩子）；LKM 模式额外编译外置 susfs_guard_lkm.ko 并打包成 susfs-lkm-module.zip。
   # SUSFS_ENABLE 沿用旧语义（=“是否用 in-tree 内置 SUSFS”），下游所有 == "true" 判断无需改。
   SUSFS_ENABLE : ${{ inputs.susfs_enable && !inputs.susfs_lkm }}
   SUSFS_LKM : ${{ inputs.susfs_enable && inputs.susfs_lkm }}
@@ -161,7 +158,7 @@ env:
   PACK_METHOD: "Anykernel3"
   PACK_KMODULES: "false"
 
-  KERNELSU_METHOD: "shell"
+  KERNELSU_METHOD: "manual"
 
   PATCHES_SOURCE: ""
   PATCHES_BRANCH: ""
@@ -192,7 +189,7 @@ env:
   VFS_HYBRIDMOUNT: "true"  # Hybrid Mount VFS 后端 (fs/hybridmount, 4.19 内置移植)
   VFS_NOMOUNT: "false"     # NoMount VFS 后端 (fs/nomount, 上游 setup.sh 集成)
 
-  HOOK_METHOD: "syscall" # Manual hook method -> syscall.
+  HOOK_METHOD: "susfs_inline"
 
   KERNEL_PATCH: "false"
 
@@ -217,7 +214,7 @@ env:
 
 jobs:
   build-kernel:
-    name: Oneplus 8 (LineageOS 23.2 A16) (BakaSU+SUSFS Kernel)
+    name: Oneplus 8 (LineageOS 23.2 A16) (FinaSU+SUSFS Kernel)
     runs-on: ubuntu-latest
     outputs:
       build_sha: ${{ steps.build_sha.outputs.build_sha }}
@@ -275,14 +272,17 @@ jobs:
             echo "[+] VFS backend check passed."
           fi
 
-          # 组装 AK3 标题：只在真正启用某个 VFS 后端时才把对应名字写进去，
-          # 保证标题与内核实际集成内容一致（不会出现写着 Hybrid Mount
-          # 实际装的是 NoMount 的情况）。写入 $GITHUB_ENV 供后续打包步骤读取。
+          # 组装 AK3 标题：按实际启用的 SUSFS / VFS / LZ4 / ZRAM 动态拼装，
+          # 保证标题与内核实际集成内容一致。写入 $GITHUB_ENV 供后续打包步骤读取。
+          SUSFS_LABEL="Tracepoint"
+          if [ "${{ env.SUSFS_ENABLE }}" = "true" ]; then SUSFS_LABEL="SUSFS v2.4.0"; fi
+          if [ "${{ env.SUSFS_LKM }}" = "true" ]; then SUSFS_LABEL="SUSFS-LKM"; fi
+
           VFS_LABEL=""
           if [ "$HM" = "true" ]; then VFS_LABEL="Hybrid Mount VFS"; fi
           if [ "$NM" = "true" ]; then VFS_LABEL="NoMount VFS"; fi
 
-          TITLE="${{ env.AK3_TITLE_PREFIX }}"
+          TITLE="${{ env.AK3_TITLE_PREFIX }} + $SUSFS_LABEL"
           if [ -n "$VFS_LABEL" ]; then
             TITLE="$TITLE + $VFS_LABEL"
           fi
@@ -363,93 +363,35 @@ jobs:
       - name: 🪝 Patch Kernel of SUSFS
         uses: ./.github/workflows/patch-susfs
 
-      - name: 🔗 Patch KernelSU Hooks (SUSFS inline / syscall fallback)
+      - name: 🔗 Adapt FinaSU for Linux 4.19 & Patch Hooks (SUSFS Inline / Tracepoint)
         run: |
           cd $GITHUB_WORKSPACE/device_kernel/
-          # env.SUSFS_ENABLE = susfs_enable && !susfs_lkm：即“in-tree 内置 SUSFS”。
-          # susfs_lkm=true 时走下面的 else（syscall 钩子），SUSFS 由外置 LKM 提供。
+
+          # 1. 对 LyraVoid/FinaSU 驱动执行 Linux 4.19 NonGKI 适配：
+          #    compat_419.{h,c}、SELinux flex_array/policydb、selinux_hide、
+          #    fsnotify、seccomp、file_wrapper、path_hide、preinit runner UAPI、
+          #    ld.lld 链接兼容与 CMD_SUSFS_SET_SUS_PATH_UID_FILTER 分发。
+          bash /tmp/Patches/FinaSU/apply_finasu_419.sh drivers/kernelsu
+
+          # 2. 按 SUSFS 模式选择钩子后端：
+          #    - SUSFS_ENABLE=true：打 FinaSU 4.19 SUSFS Inline 钩子（12 处入口，含 preinit
+          #      挂接与失败回退、1 参 ksu_handle_sys_read），并立即用上游 check_susfs_inline.sh 校验。
+          #    - SUSFS_ENABLE!=true（关闭 SUSFS 或 SUSFS-LKM）：走 FinaSU 原生 Tracepoint 后端
+          #      （CONFIG_KSU_HOOK_TRACEPOINT=y），无需且不能打 syscall 手动钩子补丁。
           if [ "${{ env.SUSFS_ENABLE }}" = "true" ]; then
-            # SUSFS 开启：BakaSU 官方 SUSFS inline 模式的内联钩子
-            # (#ifdef CONFIG_KSU_SUSFS 门控)
-            cp /tmp/Patches/Patch/resukisu_inline_hooks.patch ./
-            patch -p1 < resukisu_inline_hooks.patch || true
-            rm -f resukisu_inline_hooks.patch
-            echo "[+] BakaSU SUSFS inline hooks patched."
-
-            # 解锁 BakaSU 对 in-tree SUSFS 的 suspend（commit 48fa4bb，2026-10）：
-            #   kernel/tools/susfs_compat.mk 里加了无条件 `$(error Please wait susfs update.)`，
-            #   只要 CONFIG_KSU_SUSFS=y 就 kbuild 直接炸。这里删掉该 error 行（保留 info），
-            #   让 in-tree SUSFS 能编。⚠️ BakaSU 这么说是因为 SUSFS 尚未同步最新 KernelSU，
-            #   有 selinux_hide 被检测的风险 —— 用户显式选 built-in 即视为接受。
-            if [ -f drivers/kernelsu/tools/susfs_compat.mk ]; then
-              cp drivers/kernelsu/tools/susfs_compat.mk /tmp/susfs_compat.mk.bak
-              sed -i '/Please wait susfs update/d' drivers/kernelsu/tools/susfs_compat.mk
-              if grep -qE '^\$\(error' drivers/kernelsu/tools/susfs_compat.mk; then
-                echo "[-] failed to unblock BakaSU susfs suspend in susfs_compat.mk"
-                echo "[-] --- susfs_compat.mk ---"; cat drivers/kernelsu/tools/susfs_compat.mk
-                false
-              fi
-              echo "[+] BakaSU in-tree SUSFS unblocked (removed the \$(error) suspend)."
-            else
-              echo "[i] drivers/kernelsu/tools/susfs_compat.mk not present (not a BakaSU tree?) - skip unblock."
+            cp /tmp/Patches/FinaSU/finasu_susfs_inline_hooks_419.patch ./
+            patch -p1 < finasu_susfs_inline_hooks_419.patch
+            rm -f finasu_susfs_inline_hooks_419.patch
+            if [ -n "$(find . -name '*.rej')" ]; then
+              echo "[-] finasu_susfs_inline_hooks_419.patch has rejected hunks!"
+              find . -name '*.rej' -exec cat {} \;
+              exit 1
             fi
+            sh drivers/kernelsu/tools/check_susfs_inline.sh "$PWD"
+            echo "[+] FinaSU SUSFS Inline hooks patched and verified."
           else
-            # SUSFS 关闭（或走外置 LKM）：改用 syscall（手动）钩子回退，KernelSU 以
-            # CONFIG_KSU_MANUAL_HOOK 模式工作（build-ready 已写入该开关）。
-            # 脚本来自上游 JackA1ltman/NonGKI_Kernel_Build_2nd。
-            cp /tmp/Patches/syscall_hook_patches.sh ./
-            bash syscall_hook_patches.sh ./
-            rm -f syscall_hook_patches.sh
-            echo "[+] KernelSU syscall hooks patched (in-tree SUSFS disabled)."
+            echo "[+] In-tree SUSFS disabled — using FinaSU native Tracepoint backend (no manual syscall hooks)."
           fi
-
-      - name: 🏷️ Strip "-dirty" from KernelSU version string
-        run: |
-          # BakaSU 的 kernel/Kbuild 用下面这段判断工作区是否干净：
-          #   ifneq ($(shell cd $(KSU_SRC); git diff-index --quiet HEAD; echo $$?),0)
-          #   KSU_COMMIT_SHA := $(KSU_COMMIT_SHA)-dirty
-          #   endif
-          # 我们的流程是「clone BakaSU -> symlink 进内核树 -> 打 inline hooks /
-          # 删 susfs_compat.mk 的 $(error)」，因此 git 必然判定为 dirty，
-          # 管理器里就会显示 "v4.2.0-rc3-xxxxxxxx-dirty"，观感很差。
-          #
-          # 这里只删掉这段**纯显示层**的判断：版本码 KSU_VERSION 由
-          # `git rev-list --count HEAD` 派生，完全不受影响；内核侧功能、
-          # SUSFS/钩子逻辑也不读 KSU_COMMIT_SHA。删掉后版本串变成
-          # "v4.2.0-rc3-xxxxxxxx"，与管理器版本仍能正常对应。
-          #
-          # 兼容性：Kbuild 若改版（找不到这三行连续结构）就跳过，不报错，
-          # 最差结果只是继续显示 -dirty，绝不会让构建失败。
-          KSU_KBUILD="$GITHUB_WORKSPACE/device_kernel/drivers/kernelsu/Kbuild"
-          if [ ! -f "$KSU_KBUILD" ]; then
-            echo "[i] $KSU_KBUILD not found (no KernelSU in this build) - skip."
-            exit 0
-          fi
-
-          LINE=$(grep -n 'KSU_COMMIT_SHA  := \$(KSU_COMMIT_SHA)-dirty' "$KSU_KBUILD" | cut -d: -f1 | head -1)
-          if [ -z "$LINE" ]; then
-            echo "[i] -dirty marker not found (already clean / upstream changed) - skip."
-            exit 0
-          fi
-
-          PREV=$(sed -n "$((LINE - 1))p" "$KSU_KBUILD")
-          NEXT=$(sed -n "$((LINE + 1))p" "$KSU_KBUILD")
-          if ! printf '%s' "$PREV" | grep -q 'diff-index --quiet HEAD'; then
-            echo "[-] unexpected Kbuild layout: previous line is not the diff-index check."
-            echo "    prev: $PREV"
-            echo "[i] leave Kbuild untouched."
-            exit 0
-          fi
-          if [ "$(printf '%s' "$NEXT" | tr -d '[:space:]')" != "endif" ]; then
-            echo "[-] unexpected Kbuild layout: next line is not 'endif'."
-            echo "    next: $NEXT"
-            echo "[i] leave Kbuild untouched."
-            exit 0
-          fi
-
-          sed -i "$((LINE - 1)),$((LINE + 1))d" "$KSU_KBUILD"
-          echo "[+] Stripped -dirty from BakaSU version string (KSU_VERSION unchanged)."
-          grep -n "KSU_COMMIT_SHA" "$KSU_KBUILD" || true
 
       - name: 🧩 Patch Hybrid Mount VFS Subsystem
         if: inputs.vfs_hybridmount == true
@@ -459,7 +401,7 @@ jobs:
           # Hybrid Mount 的 VFS 后端不是内核通用 VFS，而是它自己的 hybridmount 子系统
           # （fork 自 NoMount，通过 keyring 驱动）。它只提供 5.10/5.15/6.1/6.6/6.12 的
           # 预编译 .ko，4.19 一个候选都匹配不到，所以必须 built-in 集成。
-          # 本子系统与 SUSFS / BakaSU 完全解耦（不引用任何 ksu_/susfs_ 符号），
+          # 本子系统与 SUSFS / FinaSU 完全解耦（不引用任何 ksu_/susfs_ 符号），
           # 与 SUSFS 补丁仅在 fs/Makefile 尾部追加处有交集，补丁顺序对结果无影响。
           cp /tmp/Patches/Patch/hybridmount_patch_to_4.19.patch ./
           patch -p1 < hybridmount_patch_to_4.19.patch || true

@@ -19,12 +19,12 @@ on:
   workflow_call:
     inputs:
       susfs_enable:
-        description: '集成 SUSFS (默认开启; 关闭则改用 syscall 手动钩子)'
+        description: '集成 SUSFS (默认开启，走 SUSFS Inline 后端；关闭则走 FinaSU 原生 Tracepoint 后端)'
         required: false
         type: boolean
         default: true
       susfs_lkm:
-        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko), false=in-tree 内置'
+        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko, Tracepoint 后端), false=in-tree 内置'
         required: false
         type: boolean
         default: false
@@ -57,12 +57,12 @@ on:
   workflow_dispatch:
     inputs:
       susfs_enable:
-        description: '集成 SUSFS (默认开启; 关闭则改用 syscall 手动钩子)'
+        description: '集成 SUSFS (默认开启，走 SUSFS Inline 后端；关闭则走 FinaSU 原生 Tracepoint 后端)'
         required: true
         type: boolean
         default: true
       susfs_lkm:
-        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko), false=in-tree 内置'
+        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko, Tracepoint 后端), false=in-tree 内置'
         required: true
         type: boolean
         default: false
@@ -98,7 +98,7 @@ on:
 jobs:
   # OnePlus 8 (LineageOS 23.2)
   build-oneplus-8-lineageos23-a16:
-    name: "OnePlus 8 (LineageOS 23.2 Android 16) (BakaSU+SUSFS v2.4.0)"
+    name: "OnePlus 8 (LineageOS 23.2 Android 16) (FinaSU+SUSFS v2.4.0)"
     strategy:
       fail-fast: true
     uses: ./.github/workflows/build-oneplus-8-los23-a16.yml

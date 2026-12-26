@@ -129,7 +129,12 @@ runs:
             echo "=Execuate Clang Build="
             echo "======================"
 
-            if [[ "${{ env.BASEBAND_GUARD_ENABLE }}" == "true" ]]; then
+            if [[ -f "drivers/kernelsu/preinit/runner/runner.c" ]]; then
+                make -j$(nproc --all) CC="ccache clang" ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} O=out ARCH="${{ env.KERNEL_ARCH }}" headers_install
+                echo "[+] Installed target UAPI headers for FinaSU preinit runner."
+            fi
+
+            if [[ "${{ env.BASEBAND_GUARD_ENABLE }}" == "true" ]] || [[ -f "drivers/kernelsu/selinux/rules.c" ]]; then
                 make -j$(nproc --all) CC="ccache clang" ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} O=out ARCH="${{ env.KERNEL_ARCH }}" security/selinux/
                 echo "[+] Pre-built SELinux done."
             fi
@@ -140,7 +145,12 @@ runs:
             echo "=Execuate GCC Build="
             echo "===================="
 
-            if [[ "${{ env.BASEBAND_GUARD_ENABLE }}" == "true" ]]; then
+            if [[ -f "drivers/kernelsu/preinit/runner/runner.c" ]]; then
+                make -j$(nproc --all) O=out ARCH="${{ env.KERNEL_ARCH }}" headers_install
+                echo "[+] Installed target UAPI headers for FinaSU preinit runner."
+            fi
+
+            if [[ "${{ env.BASEBAND_GUARD_ENABLE }}" == "true" ]] || [[ -f "drivers/kernelsu/selinux/rules.c" ]]; then
                 make -j$(nproc --all) O=out ARCH="${{ env.KERNEL_ARCH }}" security/selinux/
                 echo "[+] Pre-built SELinux done."
             fi

@@ -27,13 +27,13 @@ on:
         default: true
 
       susfs_enable:
-        description: '集成 SUSFS (默认开启; 关闭则改用 syscall 手动钩子)'
+        description: '集成 SUSFS (默认开启，走 SUSFS Inline 后端；关闭则走 FinaSU 原生 Tracepoint 后端)'
         required: true
         type: boolean
         default: true
 
       susfs_lkm:
-        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko), false=in-tree 内置'
+        description: 'SUSFS 方式: true=外置 LKM (susfs_guard_lkm.ko, Tracepoint 后端), false=in-tree 内置'
         required: true
         type: boolean
         default: false
@@ -95,23 +95,23 @@ jobs:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # 包格式：仅用于 release 文案里的「Build info」区块，和实际打包保持一致。
       PACK_METHOD: "Anykernel3"
-      # Release 标题格式：管理器（分支名） + 时间，例如 "BakaSU (Master) 2026-10-05 10:47"。
+      # Release 标题格式：管理器（分支名） + 时间，例如 "FinaSU (FinaSU) 2026-12-26 10:47"。
       # 时间由 ${TIME} 在运行时拼接，这里只写前缀部分。
-      RELEASE_NAME: "BakaSU (Master)"
+      RELEASE_NAME: "FinaSU (FinaSU)"
       RELEASE_NOTES: |
         ### English
 
         | Device | Codename | Kernel | System | Android | Package | Root | SuSFS | Re:Kernel | BBG | DroidSpace |
         |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19 (`lineage-23.2`) | LineageOS 23.2 / AOSP-based | 16 | AnyKernel3 | BakaSU | v2.4.0 (in-tree) | ✓ | ✓ | ✓ |
+        | OnePlus 8 | instantnoodle | 4.19 (`lineage-23.2`) | LineageOS 23.2 / AOSP-based | 16 | AnyKernel3 | FinaSU (Built-In + Preinit) | v2.4.0 (Inline / LKM / Tracepoint) | ✓ | ✓ | ✓ |
 
         **What is inside**
 
         - **Kernel source**: `LineageOS/android_kernel_oneplus_sm8250` @ `lineage-23.2`
-        - **Root**: BakaSU, built in with its official SuSFS inline hooks — pair it with **[BakaSU Manager](https://github.com/Baka-SU/BakaSU/releases)**
-        - **SuSFS**: v2.4.0, compiled into the kernel (not a loadable module)
+        - **Root**: **[FinaSU](https://github.com/LyraVoid/FinaSU)** (`master`, Linux 4.19 NonGKI port) with built-in `preinit` runner (`KSU_REQUIRE_PREINIT=1`), official FinaSU Manager release signature, and SUSFS Inline (or native Tracepoint when SUSFS is off / LKM) — pair it with **[FinaSU Manager](https://github.com/LyraVoid/FinaSU/releases)**
+        - **SuSFS**: v2.4.0, compiled into the kernel (with `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y` & `SUS_PATH_UID_FILTER`), or optional external LKM
         - **VFS backend**: **Hybrid Mount** *or* **NoMount** — mutually exclusive, only one is compiled in. The backend actually included is printed in the installer title.
-        - **Extras**: Re:Kernel-X, DroidSpaces, Baseband Guard (BBG)
+        - **Extras**: Re:Kernel-X, DroidSpaces, Baseband Guard (BBG), LZ4 1.10.0 + ARMv8 NEON, ZRAM extra algorithms + `ZRAM-Module`
 
         #### Installation
 
@@ -122,7 +122,7 @@ jobs:
            adb sideload NonGKI_Kernel_<codename>_<build>.zip
            ```
         4. Reboot to **System**.
-        5. Install **[BakaSU Manager](https://github.com/Baka-SU/BakaSU/releases)** and verify root + SuSFS are active (Manager → Settings → SuSFS).
+        5. Install **[FinaSU Manager](https://github.com/LyraVoid/FinaSU/releases)** and verify root (`Built-In` / `SUSFS Inline` or `Tracepoint`) and SuSFS are active.
 
         > **Notes**
         > - This is an **AnyKernel3** package: only the kernel image is replaced, `/data` is untouched.
@@ -136,15 +136,15 @@ jobs:
 
         | 设备 | 代号 | 内核 | 系统 | Android | 包格式 | Root | SuSFS | Re:Kernel | BBG | DroidSpace |
         |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19（`lineage-23.2`） | LineageOS 23.2 / 类原生 | 16 | AnyKernel3 | BakaSU | v2.4.0（内置） | ✓ | ✓ | ✓ |
+        | OnePlus 8 | instantnoodle | 4.19（`lineage-23.2`） | LineageOS 23.2 / 类原生 | 16 | AnyKernel3 | FinaSU（Built-In + Preinit） | v2.4.0（Inline / LKM / Tracepoint） | ✓ | ✓ | ✓ |
 
         **包含内容**
 
         - **内核源码**：`LineageOS/android_kernel_oneplus_sm8250` @ `lineage-23.2`
-        - **Root**：BakaSU，使用其官方 SuSFS inline 钩子内置集成 —— 请搭配 **[BakaSU Manager](https://github.com/Baka-SU/BakaSU/releases)**
-        - **SuSFS**：v2.4.0，直接编进内核（不是外置模块）
+        - **Root**：**[FinaSU](https://github.com/LyraVoid/FinaSU)**（`master`，Linux 4.19 NonGKI 适配），内置 `preinit` runner（`KSU_REQUIRE_PREINIT=1`）、已预置 FinaSU 官方 Release 管理器签名，默认 SUSFS Inline 后端（关闭 SUSFS 或 LKM 模式自动切换原生 Tracepoint）—— 请搭配 **[FinaSU Manager](https://github.com/LyraVoid/FinaSU/releases)**
+        - **SuSFS**：v2.4.0，直接编进内核（含 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y` 与路径 UID 过滤），亦支持可选外置 LKM
         - **VFS 后端**：**Hybrid Mount** 或 **NoMount**，二者互斥，内核里只会编进其中一个。实际集成的是哪个，请以刷机包标题为准。
-        - **附加组件**：Re:Kernel-X、DroidSpaces、Baseband Guard（BBG）
+        - **附加组件**：Re:Kernel-X、DroidSpaces、Baseband Guard（BBG）、LZ4 1.10.0 + ARMv8 NEON、ZRAM 扩展算法与 `ZRAM-Module`
 
         #### 安装说明
 
@@ -155,7 +155,7 @@ jobs:
            adb sideload NonGKI_Kernel_<代号>_<构建号>.zip
            ```
         4. 重启进入 **系统**。
-        5. 安装 **[BakaSU Manager](https://github.com/Baka-SU/BakaSU/releases)**，确认 root 与 SuSFS 均已生效（管理器 → 设置 → SuSFS）。
+        5. 安装 **[FinaSU Manager](https://github.com/LyraVoid/FinaSU/releases)**，确认 root（`Built-In` / `SUSFS Inline` 或 `Tracepoint`）与 SuSFS 均已生效。
 
         > **注意**
         > - 本包为 **AnyKernel3** 格式：仅替换内核镜像，**不会清空** `/data`。
@@ -204,22 +204,24 @@ jobs:
           else
             KSU_NEXT_VERSION="unavailable"
           fi
-          # BakaSU（原 ReSukiSU，Baka-SU/BakaSU，原组织已归档）：
-          # kernel/Kbuild 的版本公式为 KSU_VERSION = 30000 + KSU_LOCAL_VERSION + 700，
-          # 即 base = 30000 + 700 = 30700。
-          # 注意：旧写法 base=10200 对应的是 ReSukiSU 时代的 +289 体系，迁移后已失效，切勿沿用。
           if GIT_TERMINAL_PROMPT=0 git clone -b main https://github.com/Baka-SU/BakaSU.git KernelSU-BakaSU 2>/dev/null; then
             KSU_BAKASU_VERSION=$(cd KernelSU-BakaSU && expr $(/usr/bin/git rev-list --count HEAD) + 30700)
           else
             KSU_BAKASU_VERSION="unavailable"
           fi
+          # FinaSU (LyraVoid/FinaSU): kernel/Kbuild 版本公式为 KSU_VERSION = 30000 + commit_count(master)
+          if GIT_TERMINAL_PROMPT=0 git clone --filter=blob:none --bare -b master https://github.com/LyraVoid/FinaSU.git KernelSU-FinaSU 2>/dev/null; then
+            KSU_FINASU_VERSION=$(cd KernelSU-FinaSU && expr $(/usr/bin/git rev-list --count HEAD) + 30000)
+          else
+            KSU_FINASU_VERSION="unavailable"
+          fi
 
-          # 本分支实际内置的 root 实现是 BakaSU，tag 里的语义化版本号取它的版本。
-          ROOT_VERSION=$KSU_BAKASU_VERSION
+          # 本分支实际内置的 root 实现是 FinaSU，tag 里的语义化版本号取它的版本。
+          ROOT_VERSION=$KSU_FINASU_VERSION
 
           # ---- tag 命名 ----
           # 格式：<分支>-v<管理器版本>-<Unix 时间戳>[ -N ]
-          #   例：crdroid_Resuki-v35203-1759601234、...-1759601235-2
+          #   例：FinaSU-v33457-1759601234、...-1759601235-2
           # 旧格式 v<版本>-<时间戳> 有两个问题：
           #   1. 秒级粒度，同一天/同一秒重复触发会撞名；
           #   2. 四个分支共用命名空间，分支间也可能撞名。
@@ -269,6 +271,13 @@ jobs:
           else
             VFS_LABEL="none"
           fi
+          if [ "${{ inputs.susfs_enable }}" = "true" ] && [ "${{ inputs.susfs_lkm }}" = "true" ]; then
+            SUSFS_LABEL="SUSFS-LKM (Tracepoint)"
+          elif [ "${{ inputs.susfs_enable }}" = "true" ]; then
+            SUSFS_LABEL="SUSFS v2.4.0 (SUSFS Inline)"
+          else
+            SUSFS_LABEL="disabled (Tracepoint)"
+          fi
           echo "RELEASE_NOTES<<EOF" >> $GITHUB_ENV
           echo "$RELEASE_NOTES" >> $GITHUB_ENV
           echo "" >> $GITHUB_ENV
@@ -279,12 +288,14 @@ jobs:
           echo "- Branch / 分支: \`$BRANCH\`" >> $GITHUB_ENV
           echo "- Kernel commit / 内核提交: \`$TAG_TARGET\`" >> $GITHUB_ENV
           echo "- Package format / 包格式: \`$PACK_METHOD\`" >> $GITHUB_ENV
+          echo "- Hook & SUSFS / 钩子与 SUSFS: \`$SUSFS_LABEL\`" >> $GITHUB_ENV
           echo "- VFS backend / VFS 后端: \`$VFS_LABEL\`" >> $GITHUB_ENV
           echo "- LZ4 1.10.0 + NEON / LZ4 升级: \`${{ inputs.lz4_update }}\`" >> $GITHUB_ENV
           echo "- ZRAM config / ZRAM 配置: \`${{ inputs.zram_config }}\`" >> $GITHUB_ENV
           echo "" >> $GITHUB_ENV
           echo "**Component versions / 组件版本**" >> $GITHUB_ENV
           echo "" >> $GITHUB_ENV
+          echo "[FinaSU](https://github.com/LyraVoid/FinaSU) Version: $KSU_FINASU_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-xxksu](https://github.com/backslashxx/KernelSU) Version: $KSU_XXKSU_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-rsuntk](https://github.com/rsuntk/KernelSU) Version: $KSU_RSUNTK_VERSION  " >> $GITHUB_ENV
           echo "[KernelSU-SukiSU-Ultra](https://github.com/ShirkNeko/SukiSU-Ultra) Version: $KSU_SUKISU_ULTRA_VERSION  " >> $GITHUB_ENV

@@ -182,6 +182,12 @@ runs:
                     KERNELSU_BRANCH="main"
                 fi
 
+            elif [[ "${{ env.KERNELSU_AUTO_FORK }}" == "finasu" ]]; then
+                KERNELSU_AUTHOR="LyraVoid"
+                KERNELSU_NAME="FinaSU"
+                KERNELSU_ORIGIN_BRANCH="master"
+                KERNELSU_BRANCH="master"
+
             else
                 echo "[-] Please input vaild fork name!"
                 false
@@ -190,6 +196,10 @@ runs:
 
             if [[ "${{ env.KERNELSU_AUTO_FORK }}" == "next" ]]; then
                 KERNELSU_FOLDER="KernelSU-Next"
+                echo "KERNELSU_NAME=$KERNELSU_FOLDER" >> $GITHUB_ENV
+
+            elif [[ "${{ env.KERNELSU_AUTO_FORK }}" == "finasu" ]]; then
+                KERNELSU_FOLDER="FinaSU"
                 echo "KERNELSU_NAME=$KERNELSU_FOLDER" >> $GITHUB_ENV
 
             else
@@ -206,7 +216,13 @@ runs:
                 curl -sSL "https://raw.githubusercontent.com/${KERNELSU_AUTHOR}/${KERNELSU_NAME}/refs/heads/${KERNELSU_ORIGIN_BRANCH}/kernel/setup.sh" | bash -s "$KERNELSU_BRANCH"
 
             elif [[ "${{ env.KERNELSU_METHOD }}" == "manual" ]]; then
-                git clone "https://github.com/$KERNELSU_AUTHOR/$KERNELSU_NAME.git" -b "$KERNELSU_BRANCH" "$KERNELSU_FOLDER"
+                if [[ "${{ env.KERNELSU_AUTO_FORK }}" == "finasu" ]]; then
+                    # FinaSU Kbuild 通过完整 commit 历史计算 KSU_VERSION (30000 + count) 与 KSU_VERSION_FULL，
+                    # 用 --filter=blob:none 保留完整 commit 历史、跳过历史大文件，避免 Kbuild 触发 git fetch --unshallow。
+                    git clone --filter=blob:none "https://github.com/$KERNELSU_AUTHOR/$KERNELSU_NAME.git" -b "$KERNELSU_BRANCH" "$KERNELSU_FOLDER"
+                else
+                    git clone "https://github.com/$KERNELSU_AUTHOR/$KERNELSU_NAME.git" -b "$KERNELSU_BRANCH" "$KERNELSU_FOLDER"
+                fi
                 ln -sf "../$KERNELSU_FOLDER/kernel" "drivers/kernelsu"
                 grep -q "kernelsu" "$GITHUB_WORKSPACE/device_kernel/drivers/Makefile" || printf "\nobj-\$(CONFIG_KSU) += kernelsu/\n" >> $GITHUB_WORKSPACE/device_kernel/drivers/Makefile
                 grep -q "source \"drivers/kernelsu/Kconfig\"" "$GITHUB_WORKSPACE/device_kernel/drivers/Kconfig" || sed -i "/endmenu/i\source \"drivers/kernelsu/Kconfig\"" "${GITHUB_WORKSPACE}/device_kernel/drivers/Kconfig"
@@ -357,6 +373,23 @@ runs:
 
             elif [[ "${{ env.SUSFS_ENABLE }}" == "true" ]]; then
                 echo "CONFIG_KSU_SUSFS=y" >> ./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}
+            fi
+          fi
+
+          if [[ "${{ env.KERNELSU_SOURCE }}" == *FinaSU* ]] || [[ "${{ env.KERNELSU_AUTO_FORK }}" == "finasu" ]]; then
+            DEFCONFIG_FILE="./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}"
+            sed -n '/^config KALLSYMS_ALL/,/^[^ \t]/p' init/Kconfig | grep -q 'depends on.*DEBUG_KERNEL' && echo "CONFIG_DEBUG_KERNEL=y" >> "$DEFCONFIG_FILE"
+            for k in KALLSYMS KALLSYMS_ALL KPROBES KRETPROBES EXT4_FS HEADERS_INSTALL; do
+              sed -i "/^CONFIG_${k}=/d" "$DEFCONFIG_FILE"
+              echo "CONFIG_${k}=y" >> "$DEFCONFIG_FILE"
+            done
+            if [[ "${{ env.SUSFS_ENABLE }}" == "true" ]]; then
+              echo "CONFIG_KSU_SUSFS=y" >> "$DEFCONFIG_FILE"
+              echo "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y" >> "$DEFCONFIG_FILE"
+              echo "CONFIG_KSU_HOOK_SUSFS_INLINE=y" >> "$DEFCONFIG_FILE"
+            else
+              echo "CONFIG_KSU_SUSFS=n" >> "$DEFCONFIG_FILE"
+              echo "CONFIG_KSU_HOOK_TRACEPOINT=y" >> "$DEFCONFIG_FILE"
             fi
           fi
 
