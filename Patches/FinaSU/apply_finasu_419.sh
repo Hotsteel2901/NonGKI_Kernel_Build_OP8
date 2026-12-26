@@ -253,7 +253,10 @@ def patch_file(rel_path, replacements):
         print(f"  already patched {rel_path}")
 
 
-# 3a. Kbuild: add compat_419.o, force-include compat_419.h, and prefer ld.lld for preinit runner
+# 3a. Kbuild: add compat_419.o, force-include compat_419.h, and pick a working linker for preinit runner
+#     (On Ubuntu 26.04, prebuilt LLVM-19.1.7 ld.lld fails to launch due to missing libxml2.so.2, while
+#      native /usr/bin/ld.lld works; if neither works, fall back to $(LD) and drop -z noseparate-code
+#      for GNU ld < 2.31 which already lays out PT_LOAD contiguously by default.)
 patch_file("Kbuild", [
     (
         "kernelsu-objs := core/init.o\n",
@@ -267,9 +270,31 @@ patch_file("Kbuild", [
         "compat_419.h",
     ),
     (
-        "\t\t$(LD) $(KSU_RUNNER_LDFLAGS) -o $@ $@.o && \\\n",
-        "\t\t$(if $(shell command -v ld.lld 2>/dev/null),ld.lld,$(LD)) $(KSU_RUNNER_LDFLAGS) -o $@ $@.o && \\\n",
-        "command -v ld.lld",
+        "KSU_RUNNER_LDFLAGS := -static -nostdlib -e _start --gc-sections -s \\\n"
+        "\t-z max-page-size=0x10000 -z noseparate-code\n\n"
+        "quiet_cmd_ksu_runner = RUNNER  $@\n"
+        "      cmd_ksu_runner = $(CC) $(KSU_RUNNER_CFLAGS) -c -o $@.o $< && \\\n"
+        "\t\t$(LD) $(KSU_RUNNER_LDFLAGS) -o $@ $@.o && \\\n"
+        "\t\trm -f $@.o\n",
+        "KSU_RUNNER_LD := $(strip $(shell \\\n"
+        "\tfor l in ld.lld /usr/bin/ld.lld; do \\\n"
+        "\t\tif \"$$l\" --version >/dev/null 2>&1; then echo \"$$l\"; break; fi; \\\n"
+        "\tdone))\n"
+        "ifeq ($(KSU_RUNNER_LD),)\n"
+        "KSU_RUNNER_LD := $(LD)\n"
+        "endif\n"
+        "KSU_RUNNER_NOSEP := $(shell \\\n"
+        "\tif $(KSU_RUNNER_LD) --version 2>&1 | grep -qi LLD || \\\n"
+        "\t   $(KSU_RUNNER_LD) --help 2>&1 | grep -q -- 'noseparate-code'; then \\\n"
+        "\t\techo -z noseparate-code; \\\n"
+        "\tfi)\n"
+        "KSU_RUNNER_LDFLAGS := -static -nostdlib -e _start --gc-sections -s \\\n"
+        "\t-z max-page-size=0x10000 $(KSU_RUNNER_NOSEP)\n\n"
+        "quiet_cmd_ksu_runner = RUNNER  $@\n"
+        "      cmd_ksu_runner = $(CC) $(KSU_RUNNER_CFLAGS) -c -o $@.o $< && \\\n"
+        "\t\t$(KSU_RUNNER_LD) $(KSU_RUNNER_LDFLAGS) -o $@ $@.o && \\\n"
+        "\t\trm -f $@.o\n",
+        "KSU_RUNNER_LD :=",
     ),
 ])
 

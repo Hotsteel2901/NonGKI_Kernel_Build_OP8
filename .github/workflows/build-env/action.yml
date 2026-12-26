@@ -269,7 +269,7 @@ runs:
             # 这几个是"锦上添花"：26.04 把 libz3-4 改名成 libz3-4t64，缺失就跳过，
             # 不因为一个可选包让整个构建死掉。
             step "install optional packages (non-fatal)"
-            $APT install zstd libc6 binutils libc6-dev-i386 gcc g++ p7zip p7zip-full elfutils || true
+            $APT install zstd libc6 binutils libc6-dev-i386 gcc g++ p7zip p7zip-full elfutils lld || true
             $APT install libz3-4 || $APT install libz3-4t64 || true
             echo "[+] The base packages is installed."
 
