@@ -108,6 +108,31 @@ runs:
             bash /tmp/Patches/ZRAM/check-config.sh out/.config "${ZRAM_ALGO:-}" || exit 1
           fi
 
+          if [[ "${NETHUNTER_ENABLE:-false}" == "true" ]]; then
+            echo "================="
+            echo "= Kali NetHunter="
+            echo "================="
+            bash /tmp/Patches/NetHunter/configure_nethunter_defconfig.sh out/.config
+            if [[ "$BUILD_CLANG" == "true" ]]; then
+                echo "========================================="
+                echo "=Execute olddefconfig (NetHunter/Clang) ="
+                echo "========================================="
+                make CC="ccache clang" O=out ARCH="${{ env.KERNEL_ARCH }}" ${{ env.CUSTOM_CMDS }} ${{ env.EXTRA_CMDS }} olddefconfig
+            else
+                echo "==================================="
+                echo "=Execute olddefconfig (NetHunter) ="
+                echo "==================================="
+                make O=out ARCH="${{ env.KERNEL_ARCH }}" olddefconfig
+            fi
+            bash /tmp/Patches/NetHunter/check-config.sh out/.config || exit 1
+            if [[ "${{ env.DROIDSPACES_ENABLE }}" == "true" ]]; then
+                bash /tmp/Patches/Droidspaces/check-config.sh out/.config || exit 1
+            fi
+            if [[ "${ZRAM_ENABLE:-false}" == "true" ]]; then
+                bash /tmp/Patches/ZRAM/check-config.sh out/.config "${ZRAM_ALGO:-}" || exit 1
+            fi
+          fi
+
           # KPM Detect
           if [[ "${{ env.KPM_ENABLE }}" == "true" ]] && [[ "${{ env.KPM_INLINE }}" == "true" ]]; then
             if grep -q "CONFIG_KALLSYMS_ALL=y" "out/.config"; then

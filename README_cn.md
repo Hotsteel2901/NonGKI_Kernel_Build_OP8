@@ -165,3 +165,12 @@ DroidSpaces v7.6.0 使用 Non-GKI 配置。需要在容器内使用 UFW 或 Fail
 - **`lz4_update`**（默认 `true`）：通过 `Patches/ZRAM/apply_lz4_419.sh` 将 `lib/lz4/` 升级至 `Numbersf/lz4_oplus`（LZ4 1.10.0 + ARMv8 NEON），已修复 4.19 `lz4armv8.S` 的 `SYM_FUNC_*` 兼容宏与 Shadow Call Stack `x18` 寄存器踩踏问题（改用 `w6`/`x6`），同时覆盖 `crypto/lz4{,hc}.c` 与 `fs/incfs/data_mgmt.c`。
 - **`zram_config`**（默认 `'1/lz4kd/8589934592'`，填 `0` 关闭）：通过 `Patches/ZRAM/apply_zram_algos_419.sh` 集成 `SukiSU-Nova/SukiSU_patch` 的 `lz4k` / `lz4kd` / `lz4k_oplus`，并启用全部 9 种 Linux 4.19 支持的算法：`lz4`、`lz4hc`、`lz4k`、`lz4kd`、`lz4k_oplus`、`zstd`、`842`、`deflate`、`lzo`（4.19 不含 `lzo-rle` 与 `zstdn`）。自动兼容 `luk` / `TropsPK` 的 `CONFIG_HYBRIDSWAP=y`（跳过互斥的 `CONFIG_ZRAM_WRITEBACK=y`）。
 - **ZRAM 辅助模块（`zram-module/`）**：随构建产物打包 `ZRAM-Module-*.zip`（并在 Release 中自动上传），适配内置 `CONFIG_ZRAM=y`（不执行 `rmmod`/`insmod`），切换前先校验 `/sys/block/zram0/comp_algorithm` 防止失活，支持在管理器点击 Action 热重载；日志见 `/data/adb/zram_module.log`。
+
+## Kali NetHunter 全量可选集成
+
+全部 8 个分支现均提供可选工作流输入 **`nethunter`**（默认 `false`），开启后在完整保留各分支原有集成（BakaSU / FinaSU / KernelSU / SukiSU-Nova / Pure + SUSFS + HybridMount / NoMount + ReKernel-X + DroidSpaces + Baseband Guard + LZ4 1.10.0 NEON + ZRAM）的同时全量接入 Kali NetHunter：
+
+- **默认关闭（`nethunter=false`）**：与原有构建完全一致，直接拉取各分支官方 LineageOS / crDroid / Luk / TropsPK 内核源编译。
+- **开启（`nethunter=true`）**：
+  - 内核侧（`Patches/NetHunter/`）：集成 QCA6390 内置 Wi-Fi 监控模式与原始帧注入（含 `VDEV START` 信道调谐）、外置无线（现代 `mac80211` `rtw88` 8812AU/8814AU/8821AU/8821CU/8822BU/8822CU/8723DU、`ath9k_htc`、`ath6kl_usb`、`carl9170`、`mt7601u`/`mt76x0u`/`mt76x2u`、`rt2800usb`、`rtl8187`、`rtl8xxxu`、`zd1211rw`）、蓝牙武器库（`btusb` 含 UB500 / `rfcomm` / `bnep` / `hidp` / `vhci`）、USB ConfigFS HID-4 / RNDIS / CD-ROM、CARsenal SocketCAN + 内建 `hlcan`、SDR（HackRF / Airspy / RTL28XXU）、NFS/CIFS/NTFS 与只读 EROFS `/vendor` 固件搜索路径扩展；补丁前后对 9 个 SUSFS/KSU 钩子核心文件执行 SHA-256 防篡改校验，编译后执行 `vmlinux` 14 组符号验证。
+  - 用户态模块（`nethunter-module/`）：自动打包并随 Release 上传 **`NetHunter-Module-*.zip`**（含 `busybox_nh-1.38.0`、`hid-keyboard`、`screenres`、183 个外置硬件固件、Metamodule 安全安装、全局 Mount NS `bootkali-wrapper`、SELinux 放行规则及 `nh-wlan-mon` / `nh-usb-gadget` / `nh-bt-arsenal` / `nh-ksu-check`），兼容全部 Root 方案（BakaSU / FinaSU / SukiSU Nova / KernelSU / APatch / Magisk）。
