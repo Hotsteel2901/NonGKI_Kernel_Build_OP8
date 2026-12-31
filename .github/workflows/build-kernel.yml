@@ -53,6 +53,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
     # 透传下层 build-oneplus-8-los23-a16.yml 导出的「实际构建 commit」，
     # 供 build-release.yml 把 tag 精确打在该 commit 上。
     outputs:
@@ -104,6 +109,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   # OnePlus 8 (LineageOS 23.2)
@@ -125,3 +135,4 @@ jobs:
       vfs_nomount: ${{ inputs.vfs_nomount }}
       lz4_update: ${{ inputs.lz4_update }}
       zram_config: ${{ inputs.zram_config }}
+      nethunter: ${{ inputs.nethunter }}

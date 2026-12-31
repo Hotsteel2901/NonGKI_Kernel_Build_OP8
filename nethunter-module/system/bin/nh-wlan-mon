@@ -1,0 +1,63 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# OnePlus 8 (instantnoodle / QCA6390) Internal Wi-Fi Monitor Mode & Packet Injection Control
+# Requires LineageOS 24.0 NetHunter kernel with qcacld-3.0 frame injection + VDEV START channel fix.
+
+CON_MODE="/sys/module/wlan/parameters/con_mode"
+IFACE="${NH_WLAN_IFACE:-wlan0}"
+
+usage() {
+    cat <<EOF
+Usage: nh-wlan-mon <start [channel] | stop | channel <ch> | status>
+  start [ch]   Disable Android Wi-Fi, switch QCA6390 to monitor mode (con_mode=4), optional channel
+  channel <ch> Tune monitor interface $IFACE to channel <ch> via iw (uses VDEV START patch)
+  stop         Restore normal STA mode (con_mode=0) and re-enable Android Wi-Fi
+  status       Display current QCA6390 con_mode, interface state, and frame injection support
+EOF
+    exit 1
+}
+
+[ "$(id -u)" -eq 0 ] || { echo "! Run as root (su)" >&2; exit 1; }
+[ -e "$CON_MODE" ] || { echo "! $CON_MODE not found (QCA6390 qcacld-3.0 driver not loaded)" >&2; exit 1; }
+
+case "${1:-}" in
+    start)
+        CH="${2:-}"
+        echo "- Disabling Android Wi-Fi framework..."
+        svc wifi disable 2>/dev/null || true
+        sleep 1
+        ip link set "$IFACE" down 2>/dev/null || true
+        echo "- Switching QCA6390 ($IFACE) to Monitor Mode (con_mode=4)..."
+        printf '4' > "$CON_MODE"
+        sleep 1
+        ip link set "$IFACE" up
+        if [ -n "$CH" ] && command -v iw >/dev/null 2>&1; then
+            echo "- Setting channel $CH on $IFACE..."
+            iw dev "$IFACE" set channel "$CH" || echo "! Failed to set channel $CH (verify inside Kali chroot iw)"
+        fi
+        echo "[OK] $IFACE is now in Monitor Mode (con_mode=$(cat "$CON_MODE"))"
+        ;;
+    channel)
+        CH="${2:-}"
+        [ -n "$CH" ] || usage
+        iw dev "$IFACE" set channel "$CH"
+        echo "[OK] $IFACE tuned to channel $CH"
+        ;;
+    stop)
+        echo "- Restoring QCA6390 ($IFACE) to Managed/STA mode (con_mode=0)..."
+        ip link set "$IFACE" down 2>/dev/null || true
+        printf '0' > "$CON_MODE"
+        sleep 1
+        svc wifi enable 2>/dev/null || true
+        echo "[OK] Normal Wi-Fi restored (con_mode=$(cat "$CON_MODE"))"
+        ;;
+    status)
+        echo "Interface : $IFACE"
+        echo "con_mode  : $(cat "$CON_MODE" 2>/dev/null || echo unknown) (0=STA, 4=Monitor)"
+        ip -brief link show "$IFACE" 2>/dev/null || true
+        command -v iw >/dev/null 2>&1 && iw dev "$IFACE" info 2>/dev/null || true
+        ;;
+    *)
+        usage
+        ;;
+esac
