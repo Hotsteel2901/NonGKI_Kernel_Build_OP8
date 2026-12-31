@@ -1,0 +1,31 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# OnePlus 8 (LineageOS 24.0) Bluetooth Arsenal Helper
+# Supports Internal QCA6390 BT + External USB Bluetooth (btusb / TP-Link UB500) + VHCI + RFCOMM
+
+[ "$(id -u)" -eq 0 ] || { echo "! Run as root (su)" >&2; exit 1; }
+
+case "${1:-status}" in
+    status)
+        echo "=== Bluetooth Kernel Nodes ==="
+        ls -la /dev/vhci /dev/rfcomm* /dev/bt* 2>/dev/null || true
+        echo "=== HCI Adapters (sysfs) ==="
+        ls -la /sys/class/bluetooth/ 2>/dev/null || echo "  (no HCI adapters attached)"
+        echo "=== USB Bluetooth Devices ==="
+        grep -H "btusb" /sys/bus/usb/drivers/btusb/*/uevent 2>/dev/null || echo "  (no external USB BT dongle bound)"
+        ;;
+    enable-external)
+        echo "- Disabling Android Bluetooth framework so external USB BT / hciconfig has exclusive control..."
+        svc bluetooth disable 2>/dev/null || true
+        sleep 1
+        echo "[OK] Android Bluetooth disabled; plug in USB BT dongle (e.g. UB500/CSR) and run hciconfig in Kali chroot."
+        ;;
+    restore)
+        svc bluetooth enable 2>/dev/null || true
+        echo "[OK] Android Bluetooth re-enabled."
+        ;;
+    *)
+        echo "Usage: nh-bt-arsenal <status | enable-external | restore>"
+        exit 1
+        ;;
+esac

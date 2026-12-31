@@ -1,0 +1,6 @@
+id=nethunter_oneplus8_nongki
+name=Kali NetHunter — OnePlus 8 (NonGKI 4.19 Unified)
+version=v2026.4-op8-nongki
+versionCode=20260402
+author=Hotsteel2901
+description=Kali NetHunter userspace, SELinux rules, QCA6390 monitor/injection CLI, DWC3 ConfigFS HID/USB Arsenal, Global-Mount-NS bootkali wrappers, BusyBox_NH 1.38.0, and 183 external Wi-Fi/BT/SDR firmware files. Compatible with BakaSU, FinaSU, SukiSU Nova, KernelSU, HybridMount, NoMount, APatch, and Magisk.
