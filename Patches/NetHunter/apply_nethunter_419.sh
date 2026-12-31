@@ -59,14 +59,15 @@ GUARD_AFTER="$(mktemp)"
 trap 'rm -f "$GUARD_BEFORE" "$GUARD_AFTER"; cleanup' EXIT
 sha256sum "${GUARD_FILES[@]}" > "$GUARD_BEFORE"
 
-# Fetch upstream Kali NetHunter 4.19 patches (sparse checkout of patches/4.19 only)
+# Fetch upstream Kali NetHunter 4.19 patches (include 4.14 & 4.04 because
+# patches/4.19/{add-ub500-to-btusb,fix-ath9k-naming-conflict}.patch are symlinks into them!)
 if [ -z "$KALI_NH_REPO" ]; then
   TMP_CLONE="$(mktemp -d)"
-  echo "[i] Sparse-cloning Kali NetHunter kernel builder patches/4.19..."
+  echo "[i] Sparse-cloning Kali NetHunter kernel builder patches (4.19 + 4.14 + 4.04 symlink targets)..."
   git clone --depth=1 --filter=blob:none --sparse \
     https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-kernel-builder.git \
     "$TMP_CLONE/kali-nh-builder"
-  git -C "$TMP_CLONE/kali-nh-builder" sparse-checkout set patches/4.19
+  git -C "$TMP_CLONE/kali-nh-builder" sparse-checkout set patches/4.19 patches/4.14 patches/4.04
   KALI_NH_REPO="$TMP_CLONE/kali-nh-builder"
 fi
 
@@ -78,10 +79,16 @@ if [ -z "$HLCAN_REPO" ]; then
 fi
 
 KNH_419="${KALI_NH_REPO}/patches/4.19"
-if [ ! -d "$KNH_419" ]; then
-  echo "[-] ERROR: patches/4.19 missing in $KALI_NH_REPO" >&2
-  exit 1
-fi
+for req_patch in \
+  add-wifi-injection-4.19.patch \
+  add-ub500-to-btusb.patch \
+  fix-ath9k-naming-conflict.patch \
+  add-rtw88-drivers-4.19.patch; do
+  if [ ! -f "${KNH_419}/${req_patch}" ]; then
+    echo "[-] ERROR: required Kali patch missing or dangling symlink: ${KNH_419}/${req_patch}" >&2
+    exit 1
+  fi
+done
 if [ ! -f "$HLCAN_REPO/hlcan.c" ]; then
   echo "[-] ERROR: hlcan.c missing in $HLCAN_REPO" >&2
   exit 1
@@ -118,7 +125,7 @@ apply_patch_idempotent \
   "add-wifi-injection-4.19.patch" \
   "$KNH_419/add-wifi-injection-4.19.patch" \
   "net/mac80211/tx.c" \
-  "IEEE80211_TX_CTL_INJECTED"
+  "Don't overwrite QoS header in monitor mode"
 
 apply_patch_idempotent \
   "add-ub500-to-btusb.patch" \
@@ -130,7 +137,7 @@ apply_patch_idempotent \
   "fix-ath9k-naming-conflict.patch" \
   "$KNH_419/fix-ath9k-naming-conflict.patch" \
   "drivers/net/wireless/ath/ath9k/htc_hst.h" \
-  "ath9k_htc_tx_msg|htc_target.*ath9k|ath9k_htc_send"
+  "htc_connect_service_hst"
 
 # [2/7] Modern mac80211 RTW88 driver backport (8812AU/8814AU/8821AU/8821CU/8822BU/8822CU/8723DU)
 echo "[2/7] Integrating modern mac80211 RTW88 driver backport"
@@ -534,8 +541,9 @@ test -f drivers/net/can/usb-can-2-module/hlcan.c
 test -f drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_frame_inject.c
 test -f drivers/staging/qcacld-3.0/core/wma/src/wma_frame_inject.c
 test -L drivers/staging/qcacld-3.0/inc/wlan_hdd_frame_inject.h
-grep -q 'IEEE80211_TX_CTL_INJECTED' net/mac80211/tx.c
+grep -q "Don't overwrite QoS header in monitor mode" net/mac80211/tx.c
 grep -q '0x2357' drivers/bluetooth/btusb.c
+grep -q 'htc_connect_service_hst' drivers/net/wireless/ath/ath9k/htc_hst.h
 grep -q '"/data/local/nhsystem/firmware"' drivers/base/firmware_loader/main.c
 grep -q 'CONFIG_RTW88' drivers/net/wireless/realtek/Makefile
 grep -q 'usb-can-2-module/' drivers/net/can/Makefile
