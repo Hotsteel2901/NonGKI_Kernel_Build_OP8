@@ -336,29 +336,459 @@ if qv.exists():
         )
         qv.write_text(qtext.replace(anchor, ant_div + anchor, 1))
         print("  [+] Added QCA_WLAN_VENDOR_ATTR_CONFIG_ANT_DIV_* to qca_vendor.h")
+
+# ------------------------------------------------------------------------------
+# Critical runtime stability hardening for qcacld-3.0 frame injection stack:
+#   1. wlan_hdd_cfg80211_get_channel(): guard !wiphy || !wdev || !wdev->netdev
+#      BEFORE WLAN_HDD_GET_PRIV_PTR(wdev->netdev) (fixes boot-time NULL-page
+#      deref panic when nl80211 queries p2p-dev-wlan0 / NAN), add SSR
+#      osif_psoc_sync_op_start protection, check adapter->magic, restrict to
+#      monitor mode so STA/SAP/P2P/NAN stay 100% stock, and validate chandef.
+#   2. wlan_hdd_frame_inject.c: guard !wiphy || !wdev || !wdev->netdev BEFORE
+#      WLAN_HDD_GET_PRIV_PTR(wdev->netdev) in all 3 cfg80211 vendor handlers.
+#   3. wlan_hdd_wext.c: fix hdd_wext_giwfreq() prototype to match iw_handler
+#      (union iwreq_data *wrqu, CFI-safe), guard !dev BEFORE WLAN_HDD_GET_PRIV_PTR,
+#      check adapter->magic, and restrict to monitor mode.
+#   4. wlan_hdd_rx_monitor.c: guard !dev BEFORE WLAN_HDD_GET_PRIV_PTR in
+#      hdd_enable_monitor_mode() and hdd_disable_monitor_mode().
+#   5. wlan_hdd_frame_inject_debug.c: guard !adapter->dev before adapter->dev->name.
+#   6. wma_mgmt.c: do NOT hijack desc_id == 0 (normal STA mgmt_txrx pool starts at 0).
+#   7. wma_frame_inject.c: set ctx->is_initialized = false BEFORE stopping
+#      reaper_work / delayed_work / queue_work to eliminate Wi-Fi OFF/SSR race.
+# ------------------------------------------------------------------------------
+
+# 4a. wlan_hdd_cfg80211.c: SSR-safe, NULL-safe, monitor-scoped get_channel
+cfg_c = Path("drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c")
+cfg_text = cfg_c.read_text()
+if "static int __wlan_hdd_cfg80211_get_channel(" not in cfg_text:
+    old_get_chan = (
+        "static int wlan_hdd_cfg80211_get_channel(struct wiphy *wiphy,\n"
+        "\t\t\t\t\t struct wireless_dev *wdev,\n"
+        "\t\t\t\t\t struct cfg80211_chan_def *chandef)\n"
+        "{\n"
+        "\tstruct hdd_adapter *adapter = WLAN_HDD_GET_PRIV_PTR(wdev->netdev);\n"
+        "\tstruct hdd_station_ctx *sta_ctx;\n"
+        "\tstruct hdd_mon_set_ch_info *ch_info;\n"
+        "\tstruct ieee80211_channel *chan;\n"
+        "\tuint32_t freq;\n"
+        "\n"
+        "\tif (!adapter)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\t/* Primary source: adapter->mon_chan_freq (set by both boot-time\n"
+        "\t * monitor mode and cfg80211 set_monitor_channel).\n"
+        "\t */\n"
+        "\tfreq = adapter->mon_chan_freq;\n"
+        "\n"
+        "\t/* Fallback: station context ch_info (set by hdd_mon_select_cbmode\n"
+        "\t * in the roam callback path).\n"
+        "\t */\n"
+        "\tif (!freq) {\n"
+        "\t\tsta_ctx = WLAN_HDD_GET_STATION_CTX_PTR(adapter);\n"
+        "\t\tch_info = &sta_ctx->ch_info;\n"
+        "\t\tfreq = ch_info->freq;\n"
+        "\t}\n"
+        "\n"
+        "\tif (!freq)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\tchan = ieee80211_get_channel(wiphy, freq);\n"
+        "\tif (!chan)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\tcfg80211_chandef_create(chandef, chan, NL80211_CHAN_NO_HT);\n"
+        "\n"
+        "\t/* Upgrade width if we know the bandwidth */\n"
+        "\tswitch (adapter->mon_bandwidth) {\n"
+        "\tcase CH_WIDTH_40MHZ:\n"
+        "\t\tchandef->width = NL80211_CHAN_WIDTH_40;\n"
+        "\t\tbreak;\n"
+        "\tcase CH_WIDTH_80MHZ:\n"
+        "\t\tchandef->width = NL80211_CHAN_WIDTH_80;\n"
+        "\t\tbreak;\n"
+        "\tcase CH_WIDTH_160MHZ:\n"
+        "\t\tchandef->width = NL80211_CHAN_WIDTH_160;\n"
+        "\t\tbreak;\n"
+        "\tdefault:\n"
+        "\t\tbreak;\n"
+        "\t}\n"
+        "\n"
+        "\treturn 0;\n"
+        "}"
+    )
+    new_get_chan = (
+        "static int __wlan_hdd_cfg80211_get_channel(struct wiphy *wiphy,\n"
+        "\t\t\t\t\t   struct wireless_dev *wdev,\n"
+        "\t\t\t\t\t   struct cfg80211_chan_def *chandef)\n"
+        "{\n"
+        "\tstruct hdd_context *hdd_ctx;\n"
+        "\tstruct hdd_adapter *adapter;\n"
+        "\tstruct hdd_station_ctx *sta_ctx;\n"
+        "\tstruct hdd_mon_set_ch_info *ch_info;\n"
+        "\tstruct ieee80211_channel *chan;\n"
+        "\tuint32_t freq;\n"
+        "\n"
+        "\tif (!wiphy || !wdev || !wdev->netdev || !chandef)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\thdd_ctx = wiphy_priv(wiphy);\n"
+        "\tif (wlan_hdd_validate_context(hdd_ctx))\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\tadapter = WLAN_HDD_GET_PRIV_PTR(wdev->netdev);\n"
+        "\tif (!adapter || adapter->magic != WLAN_HDD_ADAPTER_MAGIC)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\t/* Only report monitor-mode channel; keep STA/SAP/P2P/NAN 100% stock */\n"
+        "\tif (adapter->device_mode != QDF_MONITOR_MODE &&\n"
+        "\t    wdev->iftype != NL80211_IFTYPE_MONITOR)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\tfreq = adapter->mon_chan_freq;\n"
+        "\tif (!freq) {\n"
+        "\t\tsta_ctx = WLAN_HDD_GET_STATION_CTX_PTR(adapter);\n"
+        "\t\tif (sta_ctx) {\n"
+        "\t\t\tch_info = &sta_ctx->ch_info;\n"
+        "\t\t\tfreq = ch_info->freq;\n"
+        "\t\t}\n"
+        "\t}\n"
+        "\n"
+        "\tif (!freq)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\tchan = ieee80211_get_channel(wiphy, freq);\n"
+        "\tif (!chan)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\tcfg80211_chandef_create(chandef, chan, NL80211_CHAN_NO_HT);\n"
+        "\n"
+        "\tswitch (adapter->mon_bandwidth) {\n"
+        "\tcase CH_WIDTH_40MHZ:\n"
+        "\t\tchandef->width = NL80211_CHAN_WIDTH_40;\n"
+        "\t\tbreak;\n"
+        "\tcase CH_WIDTH_80MHZ:\n"
+        "\t\tchandef->width = NL80211_CHAN_WIDTH_80;\n"
+        "\t\tbreak;\n"
+        "\tcase CH_WIDTH_160MHZ:\n"
+        "\t\tchandef->width = NL80211_CHAN_WIDTH_160;\n"
+        "\t\tbreak;\n"
+        "\tdefault:\n"
+        "\t\tbreak;\n"
+        "\t}\n"
+        "\tif (!cfg80211_chandef_valid(chandef))\n"
+        "\t\tcfg80211_chandef_create(chandef, chan, NL80211_CHAN_NO_HT);\n"
+        "\n"
+        "\treturn 0;\n"
+        "}\n"
+        "\n"
+        "static int wlan_hdd_cfg80211_get_channel(struct wiphy *wiphy,\n"
+        "\t\t\t\t\t struct wireless_dev *wdev,\n"
+        "\t\t\t\t\t struct cfg80211_chan_def *chandef)\n"
+        "{\n"
+        "\tstruct osif_psoc_sync *psoc_sync;\n"
+        "\tint errno;\n"
+        "\n"
+        "\tif (!wiphy || !wdev || !wdev->netdev || !chandef)\n"
+        "\t\treturn -ENODATA;\n"
+        "\n"
+        "\terrno = osif_psoc_sync_op_start(wiphy_dev(wiphy), &psoc_sync);\n"
+        "\tif (errno)\n"
+        "\t\treturn errno;\n"
+        "\n"
+        "\terrno = __wlan_hdd_cfg80211_get_channel(wiphy, wdev, chandef);\n"
+        "\n"
+        "\tosif_psoc_sync_op_stop(psoc_sync);\n"
+        "\n"
+        "\treturn errno;\n"
+        "}"
+    )
+    if old_get_chan not in cfg_text:
+        raise SystemExit("[-] ERROR: wlan_hdd_cfg80211_get_channel() anchor not found in wlan_hdd_cfg80211.c")
+    cfg_c.write_text(cfg_text.replace(old_get_chan, new_get_chan, 1))
+    print("  [+] Hardened wlan_hdd_cfg80211_get_channel() (NULL wdev->netdev + SSR + monitor-only guard)")
+
+# 4b. wlan_hdd_frame_inject.c: NULL wdev->netdev guard in all 3 vendor handlers
+fi_c = Path("drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_frame_inject.c")
+fi_text = fi_c.read_text()
+old_fi_hdr = (
+    "\tstruct hdd_context *hdd_ctx = wiphy_priv(wiphy);\n"
+    "\tstruct hdd_adapter *adapter = WLAN_HDD_GET_PRIV_PTR(wdev->netdev);\n"
+)
+if old_fi_hdr in fi_text:
+    # Replace each of the 3 netlink handlers cleanly
+    for fn_name in (
+        "hdd_frame_inject_netlink",
+        "hdd_get_injection_stats_netlink",
+        "hdd_reset_injection_stats_netlink",
+    ):
+        idx = fi_text.find(f"int {fn_name}(")
+        if idx == -1:
+            raise SystemExit(f"[-] ERROR: {fn_name} not found in wlan_hdd_frame_inject.c")
+        next_idx = fi_text.find("\n\tif (!hdd_ctx || !adapter) {", idx)
+        if next_idx == -1 or next_idx - idx > 1200:
+            raise SystemExit(f"[-] ERROR: !hdd_ctx || !adapter check not found in {fn_name}")
+        seg = fi_text[idx:next_idx + len("\n\tif (!hdd_ctx || !adapter) {")]
+        seg_new = seg.replace(
+            old_fi_hdr,
+            "\tstruct hdd_context *hdd_ctx;\n"
+            "\tstruct hdd_adapter *adapter;\n",
+            1,
+        ).replace(
+            "\n\tif (!hdd_ctx || !adapter) {",
+            "\n\tif (!wiphy || !wdev || !wdev->netdev) {\n"
+            "\t\thdd_inject_err(\"Invalid wiphy or wireless_dev without netdev\");\n"
+            "\t\treturn -EINVAL;\n"
+            "\t}\n\n"
+            "\thdd_ctx = wiphy_priv(wiphy);\n"
+            "\tadapter = WLAN_HDD_GET_PRIV_PTR(wdev->netdev);\n"
+            "\tif (!hdd_ctx || !adapter || adapter->magic != WLAN_HDD_ADAPTER_MAGIC) {",
+            1,
+        )
+        fi_text = fi_text[:idx] + seg_new + fi_text[next_idx + len("\n\tif (!hdd_ctx || !adapter) {"):]
+    fi_c.write_text(fi_text)
+    print("  [+] Hardened 3 cfg80211 vendor handlers in wlan_hdd_frame_inject.c (NULL wdev->netdev guard)")
+
+# 4c. wlan_hdd_wext.c: CFI-safe iw_handler signature + NULL dev & monitor-only guard
+wext_c = Path("drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_wext.c")
+wext_text = wext_c.read_text()
+old_wext = (
+    "static int hdd_wext_giwfreq(struct net_device *dev,\n"
+    "\t\t\t    struct iw_request_info *info,\n"
+    "\t\t\t    struct iw_freq *freq, char *extra)\n"
+    "{\n"
+    "\tstruct hdd_adapter *adapter = WLAN_HDD_GET_PRIV_PTR(dev);\n"
+    "\tstruct hdd_station_ctx *sta_ctx;\n"
+    "\tuint32_t chan_freq;\n"
+    "\n"
+    "\tif (!adapter)\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "\tchan_freq = adapter->mon_chan_freq;\n"
+    "\n"
+    "\tif (!chan_freq) {\n"
+    "\t\tsta_ctx = WLAN_HDD_GET_STATION_CTX_PTR(adapter);\n"
+    "\t\tif (sta_ctx)\n"
+    "\t\t\tchan_freq = sta_ctx->ch_info.freq;\n"
+    "\t}\n"
+    "\n"
+    "\tif (!chan_freq)\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "\tfreq->m = chan_freq;\n"
+    "\tfreq->e = 6;\n"
+    "\treturn 0;\n"
+    "}\n"
+    "\n"
+    "/*\n"
+    " * Standard wext handler table.  Only SIOCGIWFREQ is needed — tools like\n"
+    " * aireplay-ng use it to determine the current channel.  Without this, the\n"
+    " * driver's we_handler_def (num_standard=0) prevents cfg80211's wext compat\n"
+    " * layer from ever being reached, causing \"channel -1\".\n"
+    " */\n"
+    "static const iw_handler we_standard[] = {\n"
+    "\t[IW_IOCTL_IDX(SIOCGIWFREQ)] = (iw_handler)hdd_wext_giwfreq,\n"
+    "};"
+)
+new_wext = (
+    "static int hdd_wext_giwfreq(struct net_device *dev,\n"
+    "\t\t\t    struct iw_request_info *info,\n"
+    "\t\t\t    union iwreq_data *wrqu, char *extra)\n"
+    "{\n"
+    "\tstruct hdd_adapter *adapter;\n"
+    "\tstruct hdd_station_ctx *sta_ctx;\n"
+    "\tuint32_t chan_freq;\n"
+    "\n"
+    "\tif (!dev || !wrqu)\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "\tadapter = WLAN_HDD_GET_PRIV_PTR(dev);\n"
+    "\tif (!adapter || adapter->magic != WLAN_HDD_ADAPTER_MAGIC)\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "\tif (adapter->device_mode != QDF_MONITOR_MODE &&\n"
+    "\t    (!dev->ieee80211_ptr ||\n"
+    "\t     dev->ieee80211_ptr->iftype != NL80211_IFTYPE_MONITOR))\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "\tchan_freq = adapter->mon_chan_freq;\n"
+    "\n"
+    "\tif (!chan_freq) {\n"
+    "\t\tsta_ctx = WLAN_HDD_GET_STATION_CTX_PTR(adapter);\n"
+    "\t\tif (sta_ctx)\n"
+    "\t\t\tchan_freq = sta_ctx->ch_info.freq;\n"
+    "\t}\n"
+    "\n"
+    "\tif (!chan_freq)\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "\twrqu->freq.m = chan_freq;\n"
+    "\twrqu->freq.e = 6;\n"
+    "\treturn 0;\n"
+    "}\n"
+    "\n"
+    "/*\n"
+    " * Standard wext handler table.  Only SIOCGIWFREQ is needed — tools like\n"
+    " * aireplay-ng use it to determine the current channel.  Without this, the\n"
+    " * driver's we_handler_def (num_standard=0) prevents cfg80211's wext compat\n"
+    " * layer from ever being reached, causing \"channel -1\".\n"
+    " */\n"
+    "static const iw_handler we_standard[] = {\n"
+    "\t[IW_IOCTL_IDX(SIOCGIWFREQ)] = hdd_wext_giwfreq,\n"
+    "};"
+)
+if old_wext in wext_text:
+    wext_c.write_text(wext_text.replace(old_wext, new_wext, 1))
+    print("  [+] Hardened hdd_wext_giwfreq() in wlan_hdd_wext.c (CFI-safe + NULL dev + monitor-only guard)")
+
+# 4d. wlan_hdd_rx_monitor.c: NULL dev guard before WLAN_HDD_GET_PRIV_PTR(dev)
+rxm_c = Path("drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_rx_monitor.c")
+rxm_text = rxm_c.read_text()
+old_rxm = (
+    "#ifdef FEATURE_FRAME_INJECTION_SUPPORT\n"
+    "\tstruct hdd_adapter *adapter = WLAN_HDD_GET_PRIV_PTR(dev);\n"
+    "#endif\n"
+    "\n"
+    "\thdd_enter_dev(dev);\n"
+)
+new_rxm = (
+    "#ifdef FEATURE_FRAME_INJECTION_SUPPORT\n"
+    "\tstruct hdd_adapter *adapter;\n"
+    "#endif\n"
+    "\n"
+    "\tif (!dev || !soc)\n"
+    "\t\treturn -EINVAL;\n"
+    "\n"
+    "#ifdef FEATURE_FRAME_INJECTION_SUPPORT\n"
+    "\tadapter = WLAN_HDD_GET_PRIV_PTR(dev);\n"
+    "#endif\n"
+    "\n"
+    "\thdd_enter_dev(dev);\n"
+)
+if old_rxm in rxm_text:
+    rxm_c.write_text(rxm_text.replace(old_rxm, new_rxm))
+    print("  [+] Hardened hdd_enable/disable_monitor_mode() in wlan_hdd_rx_monitor.c (NULL dev guard)")
+
+# 4e. wlan_hdd_frame_inject_debug.c: NULL adapter->dev guard
+fid_c = Path("drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_frame_inject_debug.c")
+fid_text = fid_c.read_text()
+fid_changed = False
+if "if (!adapter || !g_injection_debugfs_root)" in fid_text:
+    fid_text = fid_text.replace(
+        "if (!adapter || !g_injection_debugfs_root)",
+        "if (!adapter || !adapter->dev || !g_injection_debugfs_root)",
+        1,
+    )
+    fid_changed = True
+if 'hdd_info("Removed debugfs entries for %s", adapter->dev->name);' in fid_text:
+    fid_text = fid_text.replace(
+        'hdd_info("Removed debugfs entries for %s", adapter->dev->name);',
+        'hdd_info("Removed debugfs entries for %s", adapter->dev ? adapter->dev->name : "unknown");',
+        1,
+    )
+    fid_changed = True
+if '"Frame Injection Statistics for %s:\\n", adapter->dev->name);' in fid_text:
+    fid_text = fid_text.replace(
+        '"Frame Injection Statistics for %s:\\n", adapter->dev->name);',
+        '"Frame Injection Statistics for %s:\\n", adapter->dev ? adapter->dev->name : "unknown");',
+        1,
+    )
+    fid_changed = True
+if '"Frame Injection Configuration for %s:\\n", adapter->dev->name);' in fid_text:
+    fid_text = fid_text.replace(
+        '"Frame Injection Configuration for %s:\\n", adapter->dev->name);',
+        '"Frame Injection Configuration for %s:\\n", adapter->dev ? adapter->dev->name : "unknown");',
+        1,
+    )
+    fid_changed = True
+if fid_changed:
+    fid_c.write_text(fid_text)
+    print("  [+] Hardened adapter->dev NULL checks in wlan_hdd_frame_inject_debug.c")
+
+# 4f. wma_mgmt.c: never steal normal STA management TX desc_id == 0
+wma_m = Path("drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c")
+wma_m_text = wma_m.read_text()
+old_desc0 = "if (desc_id == 0 || WMA_IS_INJECTION_DESC_ID(desc_id)) {"
+new_desc0 = "if (WMA_IS_INJECTION_DESC_ID(desc_id)) {"
+if old_desc0 in wma_m_text:
+    wma_m.write_text(wma_m_text.replace(old_desc0, new_desc0, 1))
+    print("  [+] Fixed wma_mgmt.c: stopped swallowing normal Wi-Fi mgmt TX desc_id == 0")
+
+# 4g. wma_frame_inject.c: eliminate reaper_work / delayed_work teardown race during Wi-Fi OFF/SSR
+wma_fi = Path("drivers/staging/qcacld-3.0/core/wma/src/wma_frame_inject.c")
+wma_fi_text = wma_fi.read_text()
+old_deinit = (
+    "\twma_debug(\"Deinitializing WMA injection queue\");\n"
+    "\n"
+    "\t/* Destroy hidden injection TX vdev if present */\n"
+    "\twma_injection_destroy_tx_vdev(wma_handle);\n"
+    "\n"
+    "\t/* Cancel any pending work */\n"
+    "\tqdf_cancel_work(&ctx->queue_work);\n"
+    "\tqdf_flush_work(&ctx->queue_work);\n"
+    "\t\n"
+    "\t/* Cancel and destroy delayed work */\n"
+    "\tqdf_delayed_work_stop_sync(&ctx->delayed_work);\n"
+    "\tqdf_delayed_work_destroy(&ctx->delayed_work);\n"
+    "\n"
+    "\t/* Stop and destroy reaper timer */\n"
+    "\tqdf_delayed_work_stop_sync(&ctx->reaper_work);\n"
+    "\tqdf_delayed_work_destroy(&ctx->reaper_work);\n"
+)
+new_deinit = (
+    "\twma_debug(\"Deinitializing WMA injection queue\");\n"
+    "\n"
+    "\t/* Mark uninitialized FIRST so reaper/delayed works cannot re-arm during teardown */\n"
+    "\tctx->is_initialized = false;\n"
+    "\n"
+    "\t/* Destroy hidden injection TX vdev if present */\n"
+    "\twma_injection_destroy_tx_vdev(wma_handle);\n"
+    "\n"
+    "\t/* Stop delayed/reaper works BEFORE canceling queue_work so they cannot re-schedule it */\n"
+    "\tqdf_delayed_work_stop_sync(&ctx->reaper_work);\n"
+    "\tqdf_delayed_work_destroy(&ctx->reaper_work);\n"
+    "\n"
+    "\tqdf_delayed_work_stop_sync(&ctx->delayed_work);\n"
+    "\tqdf_delayed_work_destroy(&ctx->delayed_work);\n"
+    "\n"
+    "\t/* Cancel any pending work */\n"
+    "\tqdf_cancel_work(&ctx->queue_work);\n"
+    "\tqdf_flush_work(&ctx->queue_work);\n"
+)
+if old_deinit in wma_fi_text:
+    wma_fi.write_text(wma_fi_text.replace(old_deinit, new_deinit, 1))
+    print("  [+] Fixed wma_deinit_injection_queue() teardown race in wma_frame_inject.c")
 PY
 
-# [5/7] Extend firmware_loader fw_path[] for read-only EROFS /vendor
-echo "[5/7] Extending drivers/base/firmware_loader/main.c fw_path[]"
+# [5/7] Append /data/local/nhsystem/firmware at the END of fw_path[] (preserve stock search order!)
+echo "[5/7] Appending /data/local/nhsystem/firmware to drivers/base/firmware_loader/main.c fw_path[]"
 python3 - <<'PY'
 from pathlib import Path
 
 fw_c = Path("drivers/base/firmware_loader/main.c")
 text = fw_c.read_text()
+
+# Clean up any legacy prepended entries if re-running on a previously patched tree
+for legacy in (
+    '\t"/data/local/nhsystem/firmware",\n',
+    '\t"/vendor/firmware",\n',
+    '\t"/system/etc/firmware",\n',
+):
+    text = text.replace(legacy, "")
+
 if '"/data/local/nhsystem/firmware"' not in text:
-    anchor = "\tfw_path_para,\n"
+    anchor = '\t"/lib/firmware"\n};'
     if anchor not in text:
-        raise SystemExit("[-] ERROR: fw_path_para anchor not found in drivers/base/firmware_loader/main.c")
-    extra = (
-        "\tfw_path_para,\n"
-        '\t"/data/local/nhsystem/firmware",\n'
-        '\t"/vendor/firmware",\n'
-        '\t"/system/etc/firmware",\n'
+        raise SystemExit('[-] ERROR: "/lib/firmware" end-of-fw_path[] anchor not found in drivers/base/firmware_loader/main.c')
+    replacement = (
+        '\t"/lib/firmware",\n'
+        '\t"/data/local/nhsystem/firmware"\n'
+        '};'
     )
-    fw_c.write_text(text.replace(anchor, extra, 1))
-    print("  [+] Added /data/local/nhsystem/firmware, /vendor/firmware, /system/etc/firmware to fw_path[]")
+    fw_c.write_text(text.replace(anchor, replacement, 1))
+    print("  [+] Appended /data/local/nhsystem/firmware after /lib/firmware (stock search order preserved)")
 else:
-    print("  [skip] firmware_loader fw_path[] already extended")
+    fw_c.write_text(text)
+    print("  [skip] firmware_loader fw_path[] already cleanly configured")
 PY
 
 # [6/7] Linux 4.19 + Clang 19 + CONFIG_CFI_CLANG + CONFIG_CC_WERROR compat fixes
@@ -549,5 +979,18 @@ grep -q 'CONFIG_RTW88' drivers/net/wireless/realtek/Makefile
 grep -q 'usb-can-2-module/' drivers/net/can/Makefile
 grep -q 'Ignoring framework wifi OFF while monitor mode is active' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
 grep -q 'FEATURE_FRAME_INJECTION_SUPPORT' drivers/staging/qcacld-3.0/configs/qca6390_defconfig
+grep -q 'static int __wlan_hdd_cfg80211_get_channel(' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+grep -q 'if (!wiphy || !wdev || !wdev->netdev)' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_frame_inject.c
+grep -q 'union iwreq_data \*wrqu' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_wext.c
+grep -q 'if (!dev || !soc)' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_rx_monitor.c
+grep -q 'if (!adapter || !adapter->dev || !g_injection_debugfs_root)' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_frame_inject_debug.c
+if grep -q 'desc_id == 0 || WMA_IS_INJECTION_DESC_ID' drivers/staging/qcacld-3.0/core/wma/src/wma_mgmt.c; then
+  echo "[-] FATAL: wma_mgmt.c still swallows normal STA mgmt desc_id == 0!" >&2
+  exit 1
+fi
+if grep -q '"/vendor/firmware"' drivers/base/firmware_loader/main.c; then
+  echo "[-] FATAL: drivers/base/firmware_loader/main.c still has prepended /vendor/firmware in fw_path[]!" >&2
+  exit 1
+fi
 
 echo "[+] apply_nethunter_419 completed successfully!"
