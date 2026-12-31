@@ -37,21 +37,47 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Fetch verified ARM64 NetHunter binaries & 183 external Wi-Fi/BT/SDR firmware files
-# via sparse checkout so NonGKI_Kernel_Build_OP8 stays lightweight across all branches.
+# Fetch official ARM64 NetHunter binaries & external Wi-Fi/BT/SDR firmware files
+# directly from public official Kali GitLab (kali-nethunter-installer) via sparse checkout
+# so NonGKI_Kernel_Build_OP8 stays lightweight and has ZERO dependency on any private repo.
 if [ -z "$ASSETS_DIR" ]; then
   TMP_CLONE="$(mktemp -d)"
-  echo "[i] Sparse-cloning verified NetHunter ARM64 binaries & 183 firmware files..."
-  git clone --depth=1 --filter=blob:none --sparse -b main \
-    https://github.com/Hotsteel2901/op8_nethunter_a17_los24_ksu_TEST.git \
-    "$TMP_CLONE/nh_assets"
-  git -C "$TMP_CLONE/nh_assets" sparse-checkout set \
-    module/firmware module/system/xbin module/system/bin
-  ASSETS_DIR="$TMP_CLONE/nh_assets/module"
+  echo "[i] Sparse-cloning official Kali NetHunter ARM64 binaries & firmware from GitLab..."
+  git clone --depth=1 --filter=blob:none --sparse \
+    https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-installer.git \
+    "$TMP_CLONE/kali-nh-installer"
+  git -C "$TMP_CLONE/kali-nh-installer" sparse-checkout set \
+    common/arch/arm64/tools \
+    boot-patcher/arch/arm64/system/xbin \
+    nethunter/arch/arm64/tools \
+    boot-patcher/system/etc/firmware
+  ASSETS_DIR="$TMP_CLONE/kali-nh-installer"
 fi
 
-if [ ! -f "$ASSETS_DIR/system/xbin/busybox_nh-1.38.0" ] || [ ! -d "$ASSETS_DIR/firmware" ]; then
+# Support both official kali-nethunter-installer layout and pre-staged module/ layout
+if [ -f "$ASSETS_DIR/common/arch/arm64/tools/busybox_nh-1.38.0" ]; then
+  BUSYBOX_BIN="$ASSETS_DIR/common/arch/arm64/tools/busybox_nh-1.38.0"
+  HID_BIN="$ASSETS_DIR/boot-patcher/arch/arm64/system/xbin/hid-keyboard"
+  SCREENRES_BIN="$ASSETS_DIR/nethunter/arch/arm64/tools/screenres"
+  FW_SRC_DIR="$ASSETS_DIR/boot-patcher/system/etc/firmware"
+elif [ -f "$ASSETS_DIR/system/xbin/busybox_nh-1.38.0" ]; then
+  BUSYBOX_BIN="$ASSETS_DIR/system/xbin/busybox_nh-1.38.0"
+  HID_BIN="$ASSETS_DIR/system/xbin/hid-keyboard"
+  SCREENRES_BIN="$ASSETS_DIR/system/bin/screenres"
+  FW_SRC_DIR="$ASSETS_DIR/firmware"
+else
   echo "[-] ERROR: invalid NetHunter assets directory: $ASSETS_DIR" >&2
+  exit 1
+fi
+
+for req_bin in "$BUSYBOX_BIN" "$HID_BIN" "$SCREENRES_BIN"; do
+  if [ ! -f "$req_bin" ]; then
+    echo "[-] ERROR: missing required NetHunter ARM64 binary: $req_bin" >&2
+    exit 1
+  fi
+done
+if [ ! -d "$FW_SRC_DIR" ]; then
+  echo "[-] ERROR: missing firmware directory: $FW_SRC_DIR" >&2
   exit 1
 fi
 
@@ -59,12 +85,12 @@ cp -a "${TEMPLATE_DIR}/." "$STAGE_DIR/"
 rm -f "$STAGE_DIR/README.md"
 
 mkdir -p "$STAGE_DIR/system/bin" "$STAGE_DIR/system/xbin" "$STAGE_DIR/firmware"
-cp -f "$ASSETS_DIR/system/xbin/busybox_nh-1.38.0" "$STAGE_DIR/system/xbin/"
-cp -f "$ASSETS_DIR/system/xbin/hid-keyboard" "$STAGE_DIR/system/xbin/"
-cp -f "$ASSETS_DIR/system/bin/screenres" "$STAGE_DIR/system/bin/"
-cp -aL "$ASSETS_DIR/firmware/." "$STAGE_DIR/firmware/"
+cp -f "$BUSYBOX_BIN" "$STAGE_DIR/system/xbin/busybox_nh-1.38.0"
+cp -f "$HID_BIN" "$STAGE_DIR/system/xbin/hid-keyboard"
+cp -f "$SCREENRES_BIN" "$STAGE_DIR/system/bin/screenres"
+cp -aL "$FW_SRC_DIR/." "$STAGE_DIR/firmware/"
 
-# Guard against broken 10-byte text stub rt3070.bin
+# Guard against broken 10-byte text stub rt3070.bin in upstream kali-nethunter-installer
 if [ -f "$STAGE_DIR/firmware/rt2870.bin" ] && [ "$(stat -c%s "$STAGE_DIR/firmware/rt3070.bin" 2>/dev/null || echo 0)" -lt 100 ]; then
   cp -f "$STAGE_DIR/firmware/rt2870.bin" "$STAGE_DIR/firmware/rt3070.bin"
 fi
