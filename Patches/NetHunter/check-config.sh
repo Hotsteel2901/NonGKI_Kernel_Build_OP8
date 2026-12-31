@@ -70,8 +70,13 @@ for key in "${REQUIRED_KEYS[@]}"; do
   fi
 done
 
+if grep -qxF "CONFIG_CFI_CLANG=y" "$CONFIG" && ! grep -qxF "CONFIG_CFI_PERMISSIVE=y" "$CONFIG"; then
+  echo "::error::NetHunter config check failed: CONFIG_CFI_CLANG=y is enabled without CONFIG_CFI_PERMISSIVE=y (strict CFI panic risk with legacy NetHunter drivers)" >&2
+  FAILED=1
+fi
+
 if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 
-echo "[+] All ${#REQUIRED_KEYS[@]} required Kali NetHunter Kconfig options are enabled in ${CONFIG}."
+echo "[+] All ${#REQUIRED_KEYS[@]} required Kali NetHunter Kconfig options (and CFI safety guard) are verified in ${CONFIG}."
