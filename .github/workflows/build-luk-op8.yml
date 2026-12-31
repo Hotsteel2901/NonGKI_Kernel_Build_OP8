@@ -73,6 +73,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
 
 env:
   DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
@@ -216,6 +221,12 @@ jobs:
 
           if [ "$LZ4_UPD" = "true" ]; then TITLE="$TITLE + LZ4 1.10"; fi
           if [ "$ZRAM_ENABLE" = "true" ]; then TITLE="$TITLE + ZRAM($ZRAM_ALGO)"; fi
+          NH_EN="${{ inputs.nethunter }}"
+          NH_EN="${NH_EN:-false}"
+          echo "NETHUNTER_ENABLE=$NH_EN" >> $GITHUB_ENV
+          echo "Kali NetHunter selection:"
+          echo "  NETHUNTER_ENABLE = $NH_EN"
+          if [ "$NH_EN" = "true" ]; then TITLE="$TITLE + NetHunter"; fi
           echo "AK3_TITLE=$TITLE" >> $GITHUB_ENV
           echo "[+] AK3 title will be: $TITLE"
 
@@ -472,6 +483,12 @@ jobs:
           cd device_kernel
           bash ../Patches/ZRAM/apply_zram_algos_419.sh
 
+      - name: 🐉 Patch Kali NetHunter 4.19 Full Stack
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          cd device_kernel
+          bash ../Patches/NetHunter/apply_nethunter_419.sh
+
       - name: 🚀 Build kernel
         run: |
           cd device_kernel
@@ -504,7 +521,13 @@ jobs:
           if [ "${ZRAM_ENABLE:-false}" = "true" ]; then
             bash ../Patches/ZRAM/configure_zram_defconfig.sh out/.config "$ZRAM_ALGO" --no-writeback
           fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/configure_nethunter_defconfig.sh out/.config
+          fi
           make O=out $MAKE_OPTS $TOPTS CC="ccache clang" olddefconfig
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/check-config.sh out/.config
+          fi
           if [ "${ZRAM_ENABLE:-false}" = "true" ]; then
             bash ../Patches/ZRAM/check-config.sh out/.config "$ZRAM_ALGO"
             grep -qxF "CONFIG_HYBRIDSWAP=y" out/.config || { echo "[-] CONFIG_HYBRIDSWAP=y lost!"; exit 1; }
@@ -629,6 +652,9 @@ jobs:
             done
             echo "[+] ZRAM algorithm symbols verified (lz4k/lz4kd/lz4k_oplus)."
           fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/check-vmlinux.sh out/vmlinux
+          fi
           echo "[+] Image: $(stat -c%s out/arch/arm64/boot/Image) bytes"
           echo "[+] dtb.img: $(stat -c%s out/arch/arm64/boot/dtb.img) bytes"
           echo "[+] 双系统兼容: luk defconfig + vendor/oplus.config (自定义 ROM / OOS 通用)"
@@ -697,4 +723,19 @@ jobs:
         with:
           name: ZRAM-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}-${{ env.ZRAM_ALGO }}
           path: ZRAM-Module-*.zip
+          if-no-files-found: error
+
+      - name: 📦 Package Kali NetHunter Auxiliary Module
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          bash Patches/NetHunter/package_nethunter_module.sh \
+            "nethunter-module" \
+            "NetHunter-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}.zip"
+
+      - name: ⬆️ Upload Kali NetHunter Auxiliary Module
+        if: env.NETHUNTER_ENABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetHunter-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}
+          path: NetHunter-Module-*.zip
           if-no-files-found: error

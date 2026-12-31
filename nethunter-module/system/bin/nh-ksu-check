@@ -1,0 +1,81 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Kali NetHunter + KernelSU / SukiSU Nova / BakaSU / KSUN Comprehensive Self-Test
+# Target: OnePlus 8 (instantnoodle / sm8250) on LineageOS 24.0 (Android 17)
+
+echo "================================================================"
+echo " Kali NetHunter OnePlus 8 (LineageOS 24.0) Diagnostics"
+echo "================================================================"
+
+echo "[System]"
+echo "  Device    : $(getprop ro.product.device 2>/dev/null) ($(getprop ro.product.model 2>/dev/null))"
+echo "  ROM       : $(getprop ro.lineage.version 2>/dev/null || getprop ro.build.display.id 2>/dev/null)"
+echo "  Android   : $(getprop ro.build.version.release 2>/dev/null) (SDK $(getprop ro.build.version.sdk 2>/dev/null))"
+echo "  Kernel    : $(uname -r)"
+echo "  SELinux   : $(getenforce 2>/dev/null || echo unknown)"
+
+echo ""
+echo "[Root & KernelSU Ecosystem]"
+if [ -x /data/adb/ksud ]; then
+    echo "  ksud      : $(/data/adb/ksud -V 2>/dev/null || echo present)"
+else
+    echo "  ksud      : not found (Magisk/APatch or uninitialized)"
+fi
+for pkg in me.weishu.kernelsu com.sukisu.nova com.shirkneko.sukisu io.github.baka_su.bakasu com.lyravoid.finasu com.rifsxd.ksunext me.bmax.apatch; do
+    pm path "$pkg" >/dev/null 2>&1 && echo "  Manager   : $pkg [INSTALLED]"
+done
+if [ -L /data/adb/metamodule ] || [ -d /data/adb/metamodule ]; then
+    echo "  Metamodule: ACTIVE ($(readlink -f /data/adb/metamodule 2>/dev/null))"
+else
+    echo "  Metamodule: NOT DETECTED (install meta-overlayfs or mountify for /system overlay)"
+fi
+NS1=$(readlink /proc/1/ns/mnt 2>/dev/null || echo ?)
+NSS=$(readlink /proc/self/ns/mnt 2>/dev/null || echo ?)
+echo "  Mount NS  : self=$NSS init=$NS1"
+
+echo ""
+echo "[Kernel Config & Drivers (/proc/config.gz)]"
+check_cfg() {
+    if [ -r /proc/config.gz ]; then
+        if zcat /proc/config.gz 2>/dev/null | grep -q "^$1=[ym]"; then
+            printf "  [PASS] %-36s\n" "$1"
+        else
+            printf "  [MISS] %-36s\n" "$1"
+        fi
+    else
+        echo "  [INFO] /proc/config.gz unavailable"
+        return 1
+    fi
+}
+if [ -r /proc/config.gz ]; then
+    for cfg in CONFIG_KSU CONFIG_QCA_CLD_WLAN CONFIG_MAC80211 CONFIG_RTW88_8812AU CONFIG_RTW88_8814AU \
+               CONFIG_ATH9K_HTC CONFIG_MT7601U CONFIG_RT2800USB CONFIG_RTL8187 CONFIG_RTL8XXXU \
+               CONFIG_USB_CONFIGFS_F_HID CONFIG_USB_CONFIGFS_RNDIS CONFIG_USB_CONFIGFS_MASS_STORAGE \
+               CONFIG_BT_HCIBTUSB CONFIG_BT_RFCOMM CONFIG_BT_HCIVHCI \
+               CONFIG_CAN CONFIG_CAN_GS_USB CONFIG_hlcan \
+               CONFIG_MEDIA_SDR_SUPPORT CONFIG_USB_HACKRF CONFIG_OVERLAY_FS CONFIG_NFS_FS; do
+        check_cfg "$cfg"
+    done
+fi
+
+echo ""
+echo "[Hardware & Userspace Readiness]"
+[ -e /sys/module/wlan/parameters/con_mode ] \
+    && echo "  [PASS] QCA6390 con_mode sysfs ($(cat /sys/module/wlan/parameters/con_mode))" \
+    || echo "  [MISS] QCA6390 con_mode sysfs"
+[ -d /config/usb_gadget/g1 ] \
+    && echo "  [PASS] ConfigFS USB Gadget (/config/usb_gadget/g1, UDC=$(cat /config/usb_gadget/g1/UDC 2>/dev/null))" \
+    || echo "  [MISS] ConfigFS USB Gadget"
+[ -c /dev/vhci ] && echo "  [PASS] Bluetooth /dev/vhci" || echo "  [MISS] Bluetooth /dev/vhci"
+echo "  [INFO] firmware_class.path = '$(cat /sys/module/firmware_class/parameters/path 2>/dev/null)'"
+echo "  [INFO] /data/local/nhsystem/firmware files = $(find /data/local/nhsystem/firmware -type f 2>/dev/null | wc -l)"
+command -v busybox_nh >/dev/null 2>&1 \
+    && echo "  [PASS] busybox_nh -> $(command -v busybox_nh)" \
+    || echo "  [WARN] busybox_nh not in PATH (check Metamodule)"
+command -v hid-keyboard >/dev/null 2>&1 \
+    && echo "  [PASS] hid-keyboard -> $(command -v hid-keyboard)" \
+    || echo "  [WARN] hid-keyboard not in PATH (check Metamodule)"
+[ -d /data/local/nhsystem/kali-arm64 ] \
+    && echo "  [PASS] Kali ARM64 Chroot present (/data/local/nhsystem/kali-arm64)" \
+    || echo "  [INFO] Kali Chroot not yet installed (import in NetHunter App)"
+echo "================================================================"

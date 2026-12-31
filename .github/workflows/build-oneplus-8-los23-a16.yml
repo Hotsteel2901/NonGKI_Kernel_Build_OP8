@@ -36,6 +36,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
     # 把「实际参与编译的内核 commit」向上暴露给 build-kernel / build-release，
     # 让 release tag 能精确打在这个 commit 上，而不是 release job 自己
     # checkout 出来的 HEAD（两者的 commit 在并发/后续提交场景下可能不同）。
@@ -70,6 +75,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
 
 env:
   DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
@@ -319,6 +329,12 @@ jobs:
 
           if [ "$LZ4_UPD" = "true" ]; then TITLE="$TITLE + LZ4 1.10"; fi
           if [ "$ZRAM_ENABLE" = "true" ]; then TITLE="$TITLE + ZRAM($ZRAM_ALGO)"; fi
+          NH_EN="${{ inputs.nethunter }}"
+          NH_EN="${NH_EN:-false}"
+          echo "NETHUNTER_ENABLE=$NH_EN" >> $GITHUB_ENV
+          echo "Kali NetHunter selection:"
+          echo "  NETHUNTER_ENABLE = $NH_EN"
+          if [ "$NH_EN" = "true" ]; then TITLE="$TITLE + NetHunter"; fi
           echo "AK3_TITLE=$TITLE" >> $GITHUB_ENV
           echo "[+] AK3 title will be: $TITLE"
 
@@ -486,6 +502,12 @@ jobs:
             "./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}" \
             "${ZRAM_ALGO}"
 
+      - name: 🐉 Patch Kali NetHunter 4.19 Full Stack
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          bash /tmp/Patches/NetHunter/apply_nethunter_419.sh
+
       - name: 🧰 Patch Kernel of Re:Kernel
         uses: ./.github/workflows/patch-rekernel
 
@@ -497,6 +519,12 @@ jobs:
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
+
+      - name: ✅ Verify Kali NetHunter vmlinux Symbols
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          bash /tmp/Patches/NetHunter/check-vmlinux.sh out/vmlinux
 
       - name: 📦 Package ZRAM Auxiliary Module
         if: env.ZRAM_ENABLE == 'true'
@@ -513,6 +541,21 @@ jobs:
         with:
           name: ZRAM-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}-${{ env.ZRAM_ALGO }}
           path: ZRAM-Module-*.zip
+          if-no-files-found: error
+
+      - name: 📦 Package Kali NetHunter Auxiliary Module
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          bash /tmp/Patches/NetHunter/package_nethunter_module.sh \
+            "$GITHUB_WORKSPACE/nethunter-module" \
+            "$GITHUB_WORKSPACE/NetHunter-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}.zip"
+
+      - name: ⬆️ Upload Kali NetHunter Auxiliary Module
+        if: env.NETHUNTER_ENABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetHunter-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}
+          path: NetHunter-Module-*.zip
           if-no-files-found: error
 
       - name: 🖼️ Generate DTB (kona + kona-v2 + kona-v2.1)

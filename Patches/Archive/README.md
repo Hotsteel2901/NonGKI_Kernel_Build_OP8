@@ -401,3 +401,23 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
     - `swapoff` 失败或 `/proc/swaps` 未退出时立刻中止，绝不在活跃 swap 上执行 `reset`/`mkswap`；`reset` 最多重试 10 次并强制校验 `/sys/block/zram0/initstate == 0`，失败时恢复原 `swapon`。
     - `config.prop` 默认 `ZRAM_PRIORITY=32758`（对齐 QCOM/LineageOS `init.qcom.post_boot.sh`）；`service.sh` 开机后等待 `vendor post_boot` 完成 zram 初始化（5~15s）再接管。
 
+### 2026-12-31 · Kali NetHunter 全量可选集成（全 8 分支）
+
+在不破坏任何分支既有集成（BakaSU / FinaSU / KSU-backslashxx / SukiSU-Nova / Pure / ReSuki_Luk / TropsPK / crdroid_Resuki + SUSFS v2.4.0 / SUSFS-LKM + HybridMount / NoMount + ReKernel-X v1.6 + DroidSpaces v7.6 + Baseband Guard + LZ4 1.10.0 NEON + ZRAM 扩展算法）的前提下，为全部 8 个分支接入可选工作流开关 **`nethunter`**（默认 `false`）：
+
+- **正常编译（`nethunter=false`，默认）**：零侵入，完全沿用各分支原有的官方 LineageOS / crDroid / Luk / TropsPK 内核源与构建链路，不拉取也不应用任何 NetHunter 补丁。
+- **开启 NetHunter（`nethunter=true`）**：
+  - **`Patches/NetHunter/apply_nethunter_419.sh`**（幂等脚本）：
+    1. 拉取 Kali 4.19 核心补丁（`add-wifi-injection-4.19`、`add-ub500-to-btusb`、`fix-ath9k-naming-conflict`、现代 `mac80211` `rtw88` 驱动覆盖 8812AU/8814AU/8821AU/8821CU/8822BU/8822CU/8723DU）；
+    2. 集成 CARsenal `V0lk3n/usb-can-2-module`（`hlcan`）并改为 `obj-$(CONFIG_hlcan) += hlcan.o` 全量内建（零多余 `.ko`，兼容 `PACK_KMODULES=false` 与 `Pure` `HotSPatch2`）；
+    3. 应用跨树统一化 `Patches/NetHunter/qcacld3_frame_inject.patch` 完整移植 QCA6390 内置 Wi-Fi 监控模式 + 原始帧注入 + `VDEV START` 信道调谐，并用 Python 锚点同时兼容 LOS/crDroid 与 Luk/TropsPK (`OPLUS_FEATURE_WIFI_DCS_SWITCH`) 两种 `wlan_hdd_state_ctrl_param_write()` 形态以及 `qca_vendor.h`；
+    4. 扩展 `drivers/base/firmware_loader/main.c` 的 `fw_path[]`（新增 `/data/local/nhsystem/firmware` 等），根治只读 EROFS `/vendor` 外置网卡固件加载问题；
+    5. 4.19 + Clang 19 + `CONFIG_CFI_CLANG=y` + `CONFIG_CC_WERROR=y` 专项修复：`ath6kl/txrx.c` CIP 泄漏的 `timer_delete_sync` -> `del_timer_sync`、`ath6kl/main.c` 括号、`pcan_usb_pro.c` `u8 -> int`、`fs/nfs/read.c` `readpage_async_filler(void *data)` 修正原生 `filler_t` 签名（避免 CFI 运行期 panic 而非强转函数指针）、`fs/userfaultfd.c` `mmap_locked -> mmap_lock`、`SUNRPC cl_softerr`、各 NetHunter 驱动 Makefile 追加 `-Wno-error`；
+    6. **钩子防篡改红线**：参考本文件 ZeroMount 教训（0 reject 不等于打对了），刻意**不触碰** `fs/stat.c`（跳过非必需的 `statx` 反向移植）以及其余 8 个 SUSFS/KSU 钩子关键文件，并在脚本前后对 9 个核心文件执行 SHA-256 逐字节一致性校验。
+  - **`Patches/NetHunter/nethunter.config` + `configure_nethunter_defconfig.sh` + `check-config.sh` + `check-vmlinux.sh`**：合并全量无线/BT/USB ConfigFS HID-4/CD-ROM/SocketCAN+HLCAN/SDR/NFS/CIFS/NTFS 配置，显式保护 `luk` 的 `CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m` 与 `CONFIG_HYBRIDSWAP=y`；`olddefconfig` 后联动复检 NetHunter（45 项）+ DroidSpaces + ZRAM，链接后校验 `out/vmlinux` 14 组核心驱动符号。
+  - **`nethunter-module/` + `Patches/NetHunter/package_nethunter_module.sh`**：随构建产物打包 `NetHunter-Module-*.zip`（并在 `build-release.yml` 自动上传），包含 ARM64 `busybox_nh-1.38.0` / `hid-keyboard` / `screenres`、183 个外置硬件固件（含已修复 8KB `rt3070.bin`）、Metamodule 安装期固化软链（ZIP 0 软链）、全局 Mount NS `bootkali-wrapper`、SELinux 规则及 `nh-wlan-mon` / `nh-usb-gadget` / `nh-bt-arsenal` / `nh-ksu-check`；兼容 BakaSU / FinaSU / SukiSU Nova / KernelSU / HybridMount / NoMount / APatch / Magisk。
+  - **Linux 4.19.157（TropsPK）与链接/打包细节**：① 4.19.157 的 `include/linux/build_bug.h` 缺少 `static_assert()` 导致 `rtw88` 在 Clang 19 报 `expected ')'`，`apply_nethunter_419.sh` 按需补入 `#ifndef static_assert` 兼容宏（4.19.325 树零改动）；② 内建 `hlcan.c` 将 `global_lock` 改为 `static spinlock_t` 避免污染全局符号表，并将 `check-vmlinux.sh` 的 HLCAN 校验精准对齐 `hlcan_do_set_mode|hlcan_bittiming_const`；③ `package_nethunter_module.sh` 的 `git sparse-checkout set` 使用目录路径 `module/system/bin` 兼容 Git 默认 cone 模式，已实测在线打包 `14M / 183 固件 / 0 软链` 通过。
+  - **工作流输入上限校验**：全部分支仅新增 1 个布尔输入 `nethunter`（默认 `false`），`sukisu-nova/build-release.yml` 精确达到 10/10，其余分支 5~9/10，全部通过 `actionlint v1.7.7` 0 错误校验。
+- **实测验证结果**：
+  - `los23` / `crdroid` / `luk` / `tropspk` / `ksu_pin (4238ee49a84b)` 五棵真实内核树：`apply_nethunter_419.sh` 首次应用 0 reject、二次重跑幂等通过、9 个 SUSFS/KSU 钩子文件 SHA-256 零变动、45/45 NetHunter `olddefconfig` + DroidSpaces 校验全通过。
+  - 真实 CI 同版 **LLVM 19.1.7** ARM64 交叉编译：`los23`（`CONFIG_CFI_CLANG=y + CONFIG_LTO_CLANG=y + CONFIG_SHADOW_CALL_STACK=y + CONFIG_CC_WERROR=y`）、`luk`（`CONFIG_CC_WERROR=y + CONFIG_HYBRIDSWAP=y + CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m`）、`tropspk`（4.19.157）全部 NetHunter 子系统及 `qcacld-3.0` 帧注入驱动 **0 error** 编译通过。

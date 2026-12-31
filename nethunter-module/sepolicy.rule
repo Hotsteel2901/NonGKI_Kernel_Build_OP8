@@ -1,0 +1,42 @@
+# Kali NetHunter SELinux Policy Rules for OnePlus 8 (sm8250) on LineageOS 24.0 (Android 17)
+# Loaded automatically by KernelSU / SukiSU Nova / BakaSU / KernelSU-Next (ksud sepolicy) & Magisk
+
+# 1. Allow kernel domain (request_firmware) to traverse and read NetHunter external wireless/BT/SDR firmware
+#    stored under /data/local/nhsystem/firmware or module overlay on read-only EROFS /vendor
+allow kernel system_data_file dir { search getattr open read }
+allow kernel system_data_root_file dir { search getattr open read }
+allow kernel shell_data_file dir { search getattr open read }
+allow kernel adb_data_file dir { search getattr open read }
+allow kernel vendor_firmware_file dir { search getattr open read }
+allow kernel vendor_firmware_file file { getattr open read ioctl }
+allow kernel system_file dir { search getattr open read }
+allow kernel system_file file { getattr open read }
+
+# 2. Allow su/root context full control over ConfigFS USB Gadget (a600000.dwc3), HID (/dev/hidg*), and Mass Storage
+allow su configfs dir { create rmdir read write open getattr setattr search add_name remove_name }
+allow su configfs file { create unlink read write open getattr setattr append }
+allow su configfs lnk_file { create unlink read getattr }
+allow su functionfs dir { read write open getattr search }
+allow su functionfs file { read write open getattr ioctl }
+allow su device chr_file { read write open getattr setattr ioctl }
+allow su uhid_device chr_file { read write open getattr ioctl }
+allow su hidraw_device chr_file { read write open getattr ioctl }
+allow su usb_device chr_file { read write open getattr ioctl }
+allow su usb_device dir { search read open getattr }
+
+# 3. Allow su/root access to QCA6390 WLAN sysfs (/sys/module/wlan/parameters/con_mode), rfkill, and net/CAN sockets
+allow su sysfs file { read write open getattr setattr }
+allow su sysfs dir { search read open getattr }
+allow su sysfs_net file { read write open getattr }
+allow su sysfs_net dir { search read open getattr }
+allow su su netlink_generic_socket { create bind read write getattr setopt getopt }
+allow su su packet_socket { create bind read write ioctl getattr setopt getopt }
+allow su su rawip_socket { create bind read write ioctl getattr setopt getopt }
+allow su su can_socket { create bind read write ioctl getattr setopt getopt }
+
+# 4. Allow Bluetooth Arsenal (RFCOMM, HCI, VHCI) and Kali chroot PTYs (devpts)
+allow su hci_attach_dev chr_file { read write open getattr ioctl }
+allow su devpts chr_file { read write open getattr setattr ioctl }
+allow su ptmx_device chr_file { read write open getattr ioctl }
+allow su loop_device blk_file { read write open getattr ioctl }
+allow su tun_device chr_file { read write open getattr ioctl }
