@@ -54,6 +54,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build-kernel:
@@ -68,6 +73,7 @@ jobs:
       vfs_nomount: ${{ inputs.vfs_nomount }}
       lz4_update: ${{ inputs.lz4_update }}
       zram_config: ${{ inputs.zram_config }}
+      nethunter: ${{ inputs.nethunter }}
 
   release-kernel:
     name: "Step Release Kernel"
@@ -273,6 +279,7 @@ jobs:
           echo "- VFS backend / VFS 后端: \`$VFS_LABEL\`" >> $GITHUB_ENV
           echo "- LZ4 1.10.0 + NEON / LZ4 升级: \`${{ inputs.lz4_update }}\`" >> $GITHUB_ENV
           echo "- ZRAM config / ZRAM 配置: \`${{ inputs.zram_config }}\`" >> $GITHUB_ENV
+          echo "- Kali NetHunter: \`${{ inputs.nethunter }}\`" >> $GITHUB_ENV
           echo "- Root implementation / Root 实现: \`none (patch boot-patched.img with Magisk / APatch)\`" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
 
@@ -289,7 +296,7 @@ jobs:
         run: |
           # Loop through all files in the downloaded-artifacts directory
           shopt -s nullglob
-          for file in ./downloaded-artifacts/Kernel-*/* ./downloaded-artifacts/ZRAM-Module*/*; do
+          for file in ./downloaded-artifacts/Kernel-*/* ./downloaded-artifacts/ZRAM-Module*/* ./downloaded-artifacts/NetHunter-Module*/*; do
               # Skip directories
               if [ -d "$file" ]; then
                   continue
