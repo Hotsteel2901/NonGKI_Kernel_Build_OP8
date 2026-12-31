@@ -19,7 +19,6 @@ REQUIRED_KEYS=(
   CONFIG_QCA_CLD_WLAN
   CONFIG_CFG80211
   CONFIG_MAC80211
-  CONFIG_MAC80211_HWSIM
   CONFIG_RTW88
   CONFIG_RTW88_USB
   CONFIG_RTW88_8812AU
@@ -70,6 +69,11 @@ for key in "${REQUIRED_KEYS[@]}"; do
   fi
 done
 
+if grep -qxF "CONFIG_MAC80211_HWSIM=y" "$CONFIG"; then
+  echo "::error::NetHunter config check failed: CONFIG_MAC80211_HWSIM=y MUST NOT be built-in (hijacks wlan0/wlan1 before qcacld-3.0 probes)" >&2
+  FAILED=1
+fi
+
 if grep -qxF "CONFIG_CFI_CLANG=y" "$CONFIG" && ! grep -qxF "CONFIG_CFI_PERMISSIVE=y" "$CONFIG"; then
   echo "::error::NetHunter config check failed: CONFIG_CFI_CLANG=y is enabled without CONFIG_CFI_PERMISSIVE=y (strict CFI panic risk with legacy NetHunter drivers)" >&2
   FAILED=1
@@ -79,4 +83,4 @@ if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 
-echo "[+] All ${#REQUIRED_KEYS[@]} required Kali NetHunter Kconfig options (and CFI safety guard) are verified in ${CONFIG}."
+echo "[+] All ${#REQUIRED_KEYS[@]} required Kali NetHunter Kconfig options (and HWSIM/CFI safety guards) are verified in ${CONFIG}."
