@@ -30,13 +30,19 @@ echo "[+] Merging Kali NetHunter Kconfig fragment into ${TARGET_CFG}..."
 HAD_ROUTERBOOST_M="false"
 grep -qxF "CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m" "$TARGET_CFG" && HAD_ROUTERBOOST_M="true"
 
-# Apply each CONFIG_* entry cleanly (replacing any previous =n / # is not set / =m)
+# Apply each CONFIG_* entry cleanly (replacing any previous =y / =m / =n / # is not set)
 while IFS= read -r line; do
   case "$line" in
     CONFIG_*=*)
       key="${line%%=*}"
       sed -i "/^${key}=/d; /^# ${key} is not set$/d" "$TARGET_CFG"
       echo "$line" >> "$TARGET_CFG"
+      ;;
+    "# CONFIG_"*" is not set")
+      key="${line#\# }"
+      key="${key% is not set}"
+      sed -i "/^${key}=/d; /^# ${key} is not set$/d" "$TARGET_CFG"
+      echo "# ${key} is not set" >> "$TARGET_CFG"
       ;;
   esac
 done < "$NH_FRAG"
