@@ -64,6 +64,11 @@ on:
         required: false
         type: string
         default: '1/lz4kd/8589934592'
+      nethunter:
+        description: '集成 Kali NetHunter 全套内核驱动与模块 (默认关闭; 开启后保留全部原有集成并打包 NetHunter-Module)'
+        required: false
+        type: boolean
+        default: false
 
 env:
   DROIDSPACES_FIREWALL: ${{ vars.DROIDSPACES_FIREWALL || 'false' }}
@@ -450,6 +455,12 @@ jobs:
 
           if [ "$LZ4_UPD" = "true" ]; then TITLE="$TITLE + LZ4 1.10"; fi
           if [ "$ZRAM_ENABLE" = "true" ]; then TITLE="$TITLE + ZRAM($ZRAM_ALGO)"; fi
+          NH_EN="${{ inputs.nethunter }}"
+          NH_EN="${NH_EN:-false}"
+          echo "NETHUNTER_ENABLE=$NH_EN" >> $GITHUB_ENV
+          echo "Kali NetHunter selection:"
+          echo "  NETHUNTER_ENABLE = $NH_EN"
+          if [ "$NH_EN" = "true" ]; then TITLE="$TITLE + NetHunter"; fi
           echo "AK3_TITLE_STAGE2=$TITLE" >> $GITHUB_ENV
           echo "[+] AK3 title will be: $TITLE"
 
@@ -637,6 +648,12 @@ jobs:
           cd device_kernel
           bash ../Patches/ZRAM/apply_zram_algos_419.sh
 
+      - name: 🐉 Patch Kali NetHunter 4.19 Full Stack
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          cd device_kernel
+          bash ../Patches/NetHunter/apply_nethunter_419.sh
+
       - name: 🚀 Build kernel (Stage2)
         id: build
         run: |
@@ -668,10 +685,16 @@ jobs:
           if [ "${ZRAM_ENABLE:-false}" = "true" ]; then
             bash ../Patches/ZRAM/configure_zram_defconfig.sh out/.config "$ZRAM_ALGO"
           fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/configure_nethunter_defconfig.sh out/.config
+          fi
           make O=out $MAKE_OPTS CC="ccache clang" CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           if [ "${ZRAM_ENABLE:-false}" = "true" ]; then
             bash ../Patches/ZRAM/check-config.sh out/.config "$ZRAM_ALGO"
+          fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/check-config.sh out/.config
           fi
           # pipefail: 否则 make 失败被 tee 的 0 掩盖，报错会漂到后面的步骤
           set -o pipefail
@@ -715,6 +738,9 @@ jobs:
             for sym in lz4k_encode lz4kd_encode lz4k_compress; do
               nm out/vmlinux | grep -q "$sym" || { echo "[-] ZRAM symbol missing: $sym"; exit 1; }
             done
+          fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/check-vmlinux.sh out/vmlinux
           fi
           echo "[+] Stage2 verified OK (SUSFS v2.4.0 + VFS backend check done)."
 
@@ -771,6 +797,21 @@ jobs:
         with:
           name: ZRAM-Module-crdroid-stage2-${{ github.run_number }}-${{ env.ZRAM_ALGO }}
           path: ZRAM-Module-*.zip
+          if-no-files-found: error
+
+      - name: 📦 Package Kali NetHunter Auxiliary Module (Stage2)
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          bash Patches/NetHunter/package_nethunter_module.sh \
+            "nethunter-module" \
+            "NetHunter-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}-stage2.zip"
+
+      - name: ⬆️ Upload Kali NetHunter Auxiliary Module (Stage2)
+        if: env.NETHUNTER_ENABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetHunter-Module-crdroid-stage2-${{ github.run_number }}
+          path: NetHunter-Module-*.zip
           if-no-files-found: error
 
   # --------------------------------------------------------------------------
@@ -889,6 +930,12 @@ jobs:
 
           if [ "$LZ4_UPD" = "true" ]; then TITLE="$TITLE + LZ4 1.10"; fi
           if [ "$ZRAM_ENABLE" = "true" ]; then TITLE="$TITLE + ZRAM($ZRAM_ALGO)"; fi
+          NH_EN="${{ inputs.nethunter }}"
+          NH_EN="${NH_EN:-false}"
+          echo "NETHUNTER_ENABLE=$NH_EN" >> $GITHUB_ENV
+          echo "Kali NetHunter selection:"
+          echo "  NETHUNTER_ENABLE = $NH_EN"
+          if [ "$NH_EN" = "true" ]; then TITLE="$TITLE + NetHunter"; fi
           echo "AK3_TITLE_STAGE3=$TITLE" >> $GITHUB_ENV
           echo "[+] AK3 title will be: $TITLE"
 
@@ -1083,6 +1130,12 @@ jobs:
           cd device_kernel
           bash ../Patches/ZRAM/apply_zram_algos_419.sh
 
+      - name: 🐉 Patch Kali NetHunter 4.19 Full Stack
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          cd device_kernel
+          bash ../Patches/NetHunter/apply_nethunter_419.sh
+
       - name: 🚀 Build kernel (Stage3)
         id: build
         run: |
@@ -1116,10 +1169,16 @@ jobs:
           if [ "${ZRAM_ENABLE:-false}" = "true" ]; then
             bash ../Patches/ZRAM/configure_zram_defconfig.sh out/.config "$ZRAM_ALGO"
           fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/configure_nethunter_defconfig.sh out/.config
+          fi
           make O=out $MAKE_OPTS CC="ccache clang" CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           if [ "${ZRAM_ENABLE:-false}" = "true" ]; then
             bash ../Patches/ZRAM/check-config.sh out/.config "$ZRAM_ALGO"
+          fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/check-config.sh out/.config
           fi
           bash ../Patches/Droidspaces/check-config.sh out/.config
           # pipefail: 否则 make 失败被 tee 的 0 掩盖，报错会漂到后面的步骤
@@ -1164,6 +1223,9 @@ jobs:
             for sym in lz4k_encode lz4kd_encode lz4k_compress; do
               nm out/vmlinux | grep -q "$sym" || { echo "[-] ZRAM symbol missing: $sym"; exit 1; }
             done
+          fi
+          if [ "${NETHUNTER_ENABLE:-false}" = "true" ]; then
+            bash ../Patches/NetHunter/check-vmlinux.sh out/vmlinux
           fi
           echo "[+] Stage3 verified OK (SUSFS + DroidSpaces + VFS backend check done)."
 
@@ -1220,4 +1282,19 @@ jobs:
         with:
           name: ZRAM-Module-crdroid-stage3-${{ github.run_number }}-${{ env.ZRAM_ALGO }}
           path: ZRAM-Module-*.zip
+          if-no-files-found: error
+
+      - name: 📦 Package Kali NetHunter Auxiliary Module (Stage3)
+        if: env.NETHUNTER_ENABLE == 'true'
+        run: |
+          bash Patches/NetHunter/package_nethunter_module.sh \
+            "nethunter-module" \
+            "NetHunter-Module-${{ env.DEVICE_CODENAME }}-${{ env.ROM_TEXT }}-stage3.zip"
+
+      - name: ⬆️ Upload Kali NetHunter Auxiliary Module (Stage3)
+        if: env.NETHUNTER_ENABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetHunter-Module-crdroid-stage3-${{ github.run_number }}
+          path: NetHunter-Module-*.zip
           if-no-files-found: error
