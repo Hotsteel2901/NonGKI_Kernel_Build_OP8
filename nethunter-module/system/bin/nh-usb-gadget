@@ -1,0 +1,138 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# OnePlus 8 (instantnoodle / sm8250) ConfigFS USB Gadget / HID / BadUSB / CD-ROM Controller
+# Target UDC: a600000.dwc3 (LineageOS 24.0 / Android 17)
+
+G="/config/usb_gadget/g1"
+C="$G/configs/b.1"
+F="$G/functions"
+UDC_NAME="$(getprop sys.usb.controller 2>/dev/null)"
+[ -n "$UDC_NAME" ] || UDC_NAME="a600000.dwc3"
+
+usage() {
+    cat <<EOF
+Usage: nh-usb-gadget <hid | hid+adb | rndis | rndis+hid+adb | mass_storage <img_or_iso> [cdrom|disk] | reset | status>
+  hid                   Bind HID Keyboard (/dev/hidg0) + Mouse (/dev/hidg1)
+  hid+adb               Bind HID Keyboard + Mouse + ADB
+  rndis                 Bind RNDIS USB Ethernet
+  rndis+hid+adb         Bind RNDIS + HID Keyboard + Mouse + ADB
+  mass_storage <file>   Mount ISO (cdrom, default) or disk image via USB Mass Storage
+  reset                 Unbind custom functions and restore LineageOS USB HAL
+  status                Show active UDC, functions, and /dev/hidg* nodes
+EOF
+    exit 1
+}
+
+[ "$(id -u)" -eq 0 ] || { echo "! Run as root (su)" >&2; exit 1; }
+[ -d "$G" ] || { echo "! ConfigFS gadget $G not mounted" >&2; exit 1; }
+
+unbind_udc() {
+    echo "" > "$G/UDC" 2>/dev/null || true
+    for lnk in "$C"/f* "$C"/hid.* "$C"/rndis.* "$C"/mass_storage.* "$C"/ffs.*; do
+        [ -L "$lnk" ] && rm -f "$lnk"
+    done
+}
+
+setup_hid_kbd() {
+    mkdir -p "$F/hid.0"
+    echo 1 > "$F/hid.0/protocol"
+    echo 1 > "$F/hid.0/subclass"
+    echo 8 > "$F/hid.0/report_length"
+    # Standard 63-byte USB HID Boot Keyboard Report Descriptor
+    printf '\x05\x01\x09\x06\xa1\x01\x05\x07\x19\xe0\x29\xe7\x15\x00\x25\x01\x75\x01\x95\x08\x81\x02\x95\x01\x75\x08\x81\x03\x95\x05\x75\x01\x05\x08\x19\x01\x29\x05\x91\x02\x95\x01\x75\x03\x91\x03\x95\x06\x75\x08\x15\x00\x25\x65\x05\x07\x19\x00\x29\x65\x81\x00\xc0' > "$F/hid.0/report_desc"
+}
+
+setup_hid_mouse() {
+    mkdir -p "$F/hid.1"
+    echo 2 > "$F/hid.1/protocol"
+    echo 1 > "$F/hid.1/subclass"
+    echo 4 > "$F/hid.1/report_length"
+    # Standard 50-byte USB HID 3-Button Mouse Report Descriptor
+    printf '\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x03\x05\x01\x09\x30\x09\x31\x09\x38\x15\x81\x25\x7f\x75\x08\x95\x03\x81\x06\xc0\xc0' > "$F/hid.1/report_desc"
+}
+
+bind_udc() {
+    echo "$UDC_NAME" > "$G/UDC"
+    sleep 1
+    for dev in /dev/hidg0 /dev/hidg1 /dev/hidg2 /dev/hidg3; do
+        [ -c "$dev" ] && chmod 0666 "$dev" 2>/dev/null || true
+    done
+}
+
+case "${1:-}" in
+    hid)
+        unbind_udc
+        setup_hid_kbd
+        setup_hid_mouse
+        ln -sf "$F/hid.0" "$C/f1"
+        ln -sf "$F/hid.1" "$C/f2"
+        bind_udc
+        echo "[OK] Bound HID Keyboard (/dev/hidg0) + Mouse (/dev/hidg1) on $UDC_NAME"
+        ;;
+    hid+adb)
+        unbind_udc
+        setup_hid_kbd
+        setup_hid_mouse
+        ln -sf "$F/hid.0" "$C/f1"
+        ln -sf "$F/hid.1" "$C/f2"
+        [ -d "$F/ffs.adb" ] && ln -sf "$F/ffs.adb" "$C/f3"
+        bind_udc
+        echo "[OK] Bound HID + ADB on $UDC_NAME"
+        ;;
+    rndis)
+        unbind_udc
+        mkdir -p "$F/rndis.gs4"
+        ln -sf "$F/rndis.gs4" "$C/f1"
+        bind_udc
+        echo "[OK] Bound RNDIS USB Ethernet on $UDC_NAME"
+        ;;
+    rndis+hid+adb)
+        unbind_udc
+        mkdir -p "$F/rndis.gs4"
+        setup_hid_kbd
+        setup_hid_mouse
+        ln -sf "$F/rndis.gs4" "$C/f1"
+        ln -sf "$F/hid.0" "$C/f2"
+        ln -sf "$F/hid.1" "$C/f3"
+        [ -d "$F/ffs.adb" ] && ln -sf "$F/ffs.adb" "$C/f4"
+        bind_udc
+        echo "[OK] Bound RNDIS + HID + ADB on $UDC_NAME"
+        ;;
+    mass_storage)
+        IMG="${2:-}"
+        MODE="${3:-cdrom}"
+        [ -f "$IMG" ] || { echo "! Image file not found: $IMG" >&2; exit 1; }
+        unbind_udc
+        mkdir -p "$F/mass_storage.0/lun.0"
+        echo 1 > "$F/mass_storage.0/lun.0/removable"
+        if [ "$MODE" = "cdrom" ]; then
+            echo 1 > "$F/mass_storage.0/lun.0/cdrom"
+            echo 1 > "$F/mass_storage.0/lun.0/ro"
+        else
+            echo 0 > "$F/mass_storage.0/lun.0/cdrom"
+            echo 0 > "$F/mass_storage.0/lun.0/ro"
+        fi
+        echo "$IMG" > "$F/mass_storage.0/lun.0/file"
+        ln -sf "$F/mass_storage.0" "$C/f1"
+        [ -d "$F/ffs.adb" ] && ln -sf "$F/ffs.adb" "$C/f2"
+        bind_udc
+        echo "[OK] Mounted $IMG ($MODE) via USB Mass Storage on $UDC_NAME"
+        ;;
+    reset)
+        unbind_udc
+        setprop sys.usb.config none
+        sleep 1
+        setprop sys.usb.config "$(getprop persist.sys.usb.config 2>/dev/null || echo adb)"
+        echo "[OK] Restored LineageOS USB HAL"
+        ;;
+    status)
+        echo "UDC       : $(cat "$G/UDC" 2>/dev/null || echo unbound) (expected $UDC_NAME)"
+        echo "Functions :"
+        ls -la "$C"/ 2>/dev/null | grep '^l' || echo "  (none)"
+        echo "HID Nodes :"
+        ls -la /dev/hidg* 2>/dev/null || echo "  (none)"
+        ;;
+    *)
+        usage
+        ;;
+esac

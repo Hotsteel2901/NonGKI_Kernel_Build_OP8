@@ -1,0 +1,74 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Global-Mount-Namespace Wrapper for Kali NetHunter Chroot Scripts
+# Solves KernelSU / SukiSU Nova / BakaSU / KernelSU-Next per-app mount namespace isolation
+# so NetHunter App, NetHunter Terminal, Termux, and adb shell always share identical chroot mounts.
+
+SELF_NAME="$(basename "$0")"
+NH_SCRIPTS="/data/data/com.offsec.nethunter/assets/scripts"
+NHSYS="/data/local/nhsystem"
+CHROOT="$NHSYS/kali-arm64"
+
+# Ensure we run inside PID 1's global mount namespace when root
+if [ "$(id -u)" -eq 0 ] && [ -z "${NH_IN_GLOBAL_MNTNS:-}" ]; then
+    NS_INIT="$(readlink /proc/1/ns/mnt 2>/dev/null || true)"
+    NS_SELF="$(readlink /proc/self/ns/mnt 2>/dev/null || true)"
+    if [ -n "$NS_INIT" ] && [ -n "$NS_SELF" ] && [ "$NS_INIT" != "$NS_SELF" ]; then
+        NSENTER=""
+        if command -v nsenter >/dev/null 2>&1; then
+            NSENTER="$(command -v nsenter)"
+        elif command -v busybox_nh >/dev/null 2>&1; then
+            NSENTER="busybox_nh nsenter"
+        elif [ -x /data/adb/ksu/bin/busybox ]; then
+            NSENTER="/data/adb/ksu/bin/busybox nsenter"
+        fi
+        if [ -n "$NSENTER" ]; then
+            export NH_IN_GLOBAL_MNTNS=1
+            exec $NSENTER -t 1 -m -- "$0" "$@"
+        fi
+    fi
+fi
+
+# Delegate to official NetHunter App asset script once initialized
+if [ -f "$NH_SCRIPTS/$SELF_NAME" ]; then
+    exec sh "$NH_SCRIPTS/$SELF_NAME" "$@"
+fi
+
+# Fallback direct chroot mount / shell when invoked before NetHunter App first-run
+if [ ! -d "$CHROOT" ]; then
+    echo "! Kali chroot not found at $CHROOT (initialize via NetHunter App -> Kali Chroot Manager)" >&2
+    exit 1
+fi
+
+case "$SELF_NAME" in
+    killkali)
+        for sub in dev/pts dev/shm dev proc sys sdcard; do
+            mountpoint -q "$CHROOT/$sub" 2>/dev/null && umount -l "$CHROOT/$sub" 2>/dev/null || true
+        done
+        echo "[OK] Kali chroot unmounted"
+        ;;
+    bootkali_init|bootkali|bootkali_login|bootkali_bash)
+        mountpoint -q "$CHROOT/proc" 2>/dev/null || mount -t proc proc "$CHROOT/proc"
+        mountpoint -q "$CHROOT/sys" 2>/dev/null || mount -t sysfs sysfs "$CHROOT/sys"
+        mountpoint -q "$CHROOT/dev" 2>/dev/null || mount -o bind /dev "$CHROOT/dev"
+        mkdir -p "$CHROOT/dev/pts" "$CHROOT/dev/shm" "$CHROOT/sdcard"
+        mountpoint -q "$CHROOT/dev/pts" 2>/dev/null || mount -t devpts devpts "$CHROOT/dev/pts" -o gid=5,mode=620
+        mountpoint -q "$CHROOT/dev/shm" 2>/dev/null || mount -t tmpfs -o size=256M tmpfs "$CHROOT/dev/shm"
+        [ -d /sdcard ] && { mountpoint -q "$CHROOT/sdcard" 2>/dev/null || mount -o bind /sdcard "$CHROOT/sdcard"; }
+        [ "$SELF_NAME" = "bootkali_init" ] && exit 0
+        export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        export HOME=/root
+        export TERM="${TERM:-xterm-256color}"
+        if [ $# -gt 0 ]; then
+            exec chroot "$CHROOT" /bin/bash -lc "$*"
+        elif [ "$SELF_NAME" = "bootkali_login" ]; then
+            exec chroot "$CHROOT" /bin/login -f root
+        else
+            exec chroot "$CHROOT" /bin/bash -l
+        fi
+        ;;
+    *)
+        echo "Usage: bootkali | bootkali_init | bootkali_login | bootkali_bash | killkali" >&2
+        exit 1
+        ;;
+esac
