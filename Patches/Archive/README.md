@@ -532,3 +532,11 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
 - **实测验证结果**：
   - `los23` / `crdroid` / `luk` / `tropspk` / `ksu_pin (4238ee49a84b)` 五棵真实内核树：`apply_nethunter_419.sh` 首次应用 0 reject、二次重跑幂等通过、9 个 SUSFS/KSU 钩子文件 SHA-256 零变动、44/44 NetHunter `olddefconfig` + DroidSpaces 校验全通过。
   - 真实 CI 同版 **LLVM 19.1.7** ARM64 交叉编译：`los23`（`CONFIG_CFI_CLANG=y + CONFIG_LTO_CLANG=y + CONFIG_SHADOW_CALL_STACK=y + CONFIG_CC_WERROR=y`）、`luk`（`CONFIG_CC_WERROR=y + CONFIG_HYBRIDSWAP=y + CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST=m`）、`tropspk`（4.19.157）全部 NetHunter 子系统及 `qcacld-3.0` 帧注入驱动 **0 error** 编译通过。
+
+### 2027-01-02 例行上游同步
+- **SUSFS 4.19（`JackA1ltman/NonGKI_Kernel_Build_2nd` `mainline@81a59e9`）**：
+  - `fs/susfs.c` 补齐 `#include <linux/seccomp.h>` 与 `#ifdef CONFIG_SECCOMP` 的 `!seccomp_mode(&current->seccomp)` 放行判断，确保已获 root 权限的应用始终可见 sus 路径；同时修复 `void susfs_init(void) {` 末尾多余反斜杠。
+- **`Patches/syscall_hook_patches.sh`（`JackA1ltman/NonGKI_Kernel_Build_2nd` `mainline@80ef028`，v2.3）**：
+  - 同步 `ksu_handle_post_execveat`、`KSU_MANUAL_HOOK_AUTO_*` 探测及 SELinux 钩子清理，并在工作流调用时传入 `DEFCONFIG_PATH`。
+- **NoMount / DroidSpaces / HybridMount 核对**：
+  - NoMount 上游已发布 `v2.4.1`（工作流无参调用 `setup.sh` 自动跟随最新 tag）；DroidSpaces 升至 `v8.1.0`（无 4.19 新增内核配置要求）；HybridMount VFS 内核源码自 `v6.3.0`（`157ca21`）后无变动。
