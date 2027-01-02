@@ -447,7 +447,7 @@ jobs:
             # CONFIG_KSU_MANUAL_HOOK 模式工作（build-ready 已写入该开关）。
             # 脚本来自上游 JackA1ltman/NonGKI_Kernel_Build_2nd。
             cp /tmp/Patches/syscall_hook_patches.sh ./
-            bash syscall_hook_patches.sh ./
+            DEFCONFIG_PATH="./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}" bash syscall_hook_patches.sh ./
             rm -f syscall_hook_patches.sh
             echo "[+] KernelSU syscall hooks patched (in-tree SUSFS disabled)."
           fi

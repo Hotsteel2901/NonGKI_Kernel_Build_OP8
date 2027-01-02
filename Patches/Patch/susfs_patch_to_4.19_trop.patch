@@ -2036,7 +2036,7 @@ new file mode 100644
 index 000000000..71818e5fb
 --- /dev/null
 +++ b/fs/susfs.c
-@@ -0,0 +1,2749 @@
+@@ -0,0 +1,2756 @@
 +#include <linux/version.h>
 +#include <linux/cred.h>
 +#include <linux/fs.h>
@@ -2061,6 +2061,7 @@ index 000000000..71818e5fb
 +#include <linux/jump_label.h>
 +#include <linux/version.h> // We need check kernel version.
 +#include <linux/security.h>
++#include <linux/seccomp.h>
 +#include <linux/bitmap.h>
 +#include <linux/limits.h>
 +#include <linux/rcupdate.h>
@@ -2495,9 +2496,15 @@ index 000000000..71818e5fb
 +	struct fuse_inode *fi = NULL;
 +	bool hide_sdcardfs = false;
 +
-+	if (uid < 10000) {
++	// Make sure we target for user apps only.
++	if (uid < 10000)
 +		return false;
-+	}
++
++#ifdef CONFIG_SECCOMP
++	// Make sure root allowed apps can always see the sus paths.
++	if (!seccomp_mode(&current->seccomp))
++		return false;
++#endif
 +
 +	if (!inode->i_mapping) {
 +		SUSFS_LOGE("inode->i_mapping is NULL\n");
@@ -4777,7 +4784,7 @@ index 000000000..71818e5fb
 +}
 +
 +/* susfs_init */
-+void susfs_init(void) {\
++void susfs_init(void) {
 +	SUSFS_LOGI("Initializing susfs_extra_works\n");
 +	INIT_WORK(&susfs_extra_works, susfs_run_extra_works);
 +	SUSFS_LOGI("susfs is initialized! version: " SUSFS_VERSION " \n");
