@@ -9,6 +9,142 @@ if [ ! -d "$KSU_DIR" ] || [ ! -f "$KSU_DIR/Kbuild" ]; then
   exit 1
 fi
 
+if [ -f "$KSU_DIR/compat/legacy.mk" ]; then
+    echo "==> Detected upstream FinaSU native legacy compat layer (compat/legacy.mk)"
+    echo "==> Applying OP8 4.19 CI-only adaptations (KSU_RUNNER_LD, CMD_SUSFS_SET_SUS_PATH_UID_FILTER, pud_sect/pmd_sect)"
+    python3 - "$KSU_DIR" <<'PY_NATIVE'
+import os, sys
+
+ksu_dir = sys.argv[1]
+
+def patch_file(rel_path, replacements):
+    full = os.path.join(ksu_dir, rel_path)
+    with open(full, "r", encoding="utf-8") as f:
+        text = f.read()
+    changed = False
+    for old, new, marker in replacements:
+        if marker and marker in text:
+            continue
+        if old not in text:
+            raise RuntimeError(f"Anchor not found in {rel_path}: {old[:80]!r}")
+        text = text.replace(old, new, 1)
+        changed = True
+    if changed:
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"  patched {rel_path}")
+    else:
+        print(f"  already patched {rel_path}")
+
+# 1. Kbuild: skip broken prebuilt ld.lld (missing libxml2.so.2 on Ubuntu 26.04)
+patch_file("Kbuild", [
+    (
+        "KSU_RUNNER_LDFLAGS := -static -nostdlib -e _start --gc-sections -s \\\n"
+        "\t-z max-page-size=0x10000 -z noseparate-code\n\n"
+        "quiet_cmd_ksu_runner = RUNNER  $@\n"
+        "      cmd_ksu_runner = $(CC) $(KSU_RUNNER_CFLAGS) -c -o $@.o $< && \\\n"
+        "\t\t$(LD) $(KSU_RUNNER_LDFLAGS) -o $@ $@.o && \\\n"
+        "\t\trm -f $@.o\n",
+        "KSU_RUNNER_LD := $(strip $(shell \\\n"
+        "\tfor l in ld.lld /usr/bin/ld.lld; do \\\n"
+        "\t\tif \"$$l\" --version >/dev/null 2>&1; then echo \"$$l\"; break; fi; \\\n"
+        "\tdone))\n"
+        "ifeq ($(KSU_RUNNER_LD),)\n"
+        "KSU_RUNNER_LD := $(LD)\n"
+        "endif\n"
+        "KSU_RUNNER_NOSEP := $(shell \\\n"
+        "\tif $(KSU_RUNNER_LD) --version 2>&1 | grep -qi LLD || \\\n"
+        "\t   $(KSU_RUNNER_LD) --help 2>&1 | grep -q -- 'noseparate-code'; then \\\n"
+        "\t\techo -z noseparate-code; \\\n"
+        "\tfi)\n"
+        "KSU_RUNNER_LDFLAGS := -static -nostdlib -e _start --gc-sections -s \\\n"
+        "\t-z max-page-size=0x10000 $(KSU_RUNNER_NOSEP)\n\n"
+        "quiet_cmd_ksu_runner = RUNNER  $@\n"
+        "      cmd_ksu_runner = $(CC) $(KSU_RUNNER_CFLAGS) -c -o $@.o $< && \\\n"
+        "\t\t$(KSU_RUNNER_LD) $(KSU_RUNNER_LDFLAGS) -o $@ $@.o && \\\n"
+        "\t\trm -f $@.o\n",
+        "KSU_RUNNER_LD :=",
+    ),
+])
+
+# 2. extension/susfs.c: dispatch CMD_SUSFS_SET_SUS_PATH_UID_FILTER when present in 4.19 SUSFS v2.4.0
+patch_file("extension/susfs.c", [
+    (
+        "#ifdef CMD_SUSFS_SET_PRIORITY_UID_FILTER\n"
+        "    case CMD_SUSFS_SET_PRIORITY_UID_FILTER:\n"
+        "        susfs_set_priority_uid_filter(arg);\n"
+        "        return 0;\n"
+        "#endif\n",
+        "#ifdef CMD_SUSFS_SET_PRIORITY_UID_FILTER\n"
+        "    case CMD_SUSFS_SET_PRIORITY_UID_FILTER:\n"
+        "        susfs_set_priority_uid_filter(arg);\n"
+        "        return 0;\n"
+        "#endif\n"
+        "#ifdef CMD_SUSFS_SET_SUS_PATH_UID_FILTER\n"
+        "    case CMD_SUSFS_SET_SUS_PATH_UID_FILTER:\n"
+        "        susfs_set_sus_path_uid_filter(arg);\n"
+        "        return 0;\n"
+        "#endif\n",
+        "CMD_SUSFS_SET_SUS_PATH_UID_FILTER",
+    ),
+])
+
+# 3. hook/arm64/patch_memory.c: Linux < 5.6 arm64 uses pud_sect/pmd_sect (no pud_leaf/pmd_leaf)
+patch_file("hook/arm64/patch_memory.c", [
+    (
+        "    pud = pud_offset(p4d, addr);\n"
+        "    if (pud_none(*pud) || pud_bad(*pud))\n"
+        "        goto fail;\n"
+        "#if defined(pud_leaf)\n"
+        "    if (pud_leaf(*pud)) {\n"
+        "        return __pud_to_phys(*pud) + ((addr & ~PUD_MASK));\n"
+        "    }\n"
+        "#endif\n\n"
+        "    pmd = pmd_offset(pud, addr);\n"
+        "#if defined(pmd_leaf)\n"
+        "    if (pmd_leaf(*pmd)) {\n"
+        "        return __pmd_to_phys(*pmd) + ((addr & ~PMD_MASK));\n"
+        "    }\n"
+        "#endif\n\n"
+        "    if (pmd_none(*pmd) || pmd_bad(*pmd))\n"
+        "        goto fail;\n",
+        "    pud = pud_offset(p4d, addr);\n"
+        "    if (pud_none(*pud))\n"
+        "        goto fail;\n"
+        "#if defined(pud_leaf)\n"
+        "    if (pud_leaf(*pud)) {\n"
+        "        return (__pud_to_phys(*pud) & PUD_MASK) + ((addr & ~PUD_MASK));\n"
+        "    }\n"
+        "#elif defined(pud_sect) || LINUX_VERSION_CODE < KERNEL_VERSION(5, 6, 0)\n"
+        "    if (pud_sect(*pud)) {\n"
+        "        return (__pud_to_phys(*pud) & PUD_MASK) + ((addr & ~PUD_MASK));\n"
+        "    }\n"
+        "#endif\n"
+        "    if (pud_bad(*pud))\n"
+        "        goto fail;\n\n"
+        "    pmd = pmd_offset(pud, addr);\n"
+        "    if (pmd_none(*pmd))\n"
+        "        goto fail;\n"
+        "#if defined(pmd_leaf)\n"
+        "    if (pmd_leaf(*pmd)) {\n"
+        "        return (__pmd_to_phys(*pmd) & PMD_MASK) + ((addr & ~PMD_MASK));\n"
+        "    }\n"
+        "#elif defined(pmd_sect) || LINUX_VERSION_CODE < KERNEL_VERSION(5, 6, 0)\n"
+        "    if (pmd_sect(*pmd)) {\n"
+        "        return (__pmd_to_phys(*pmd) & PMD_MASK) + ((addr & ~PMD_MASK));\n"
+        "    }\n"
+        "#endif\n"
+        "    if (pmd_bad(*pmd))\n"
+        "        goto fail;\n",
+        "if (pmd_sect(*pmd))",
+    ),
+])
+
+print("==> FinaSU OP8 Linux 4.19 adaptations applied cleanly (native legacy.mk mode).")
+PY_NATIVE
+    exit 0
+fi
+
 echo "==> Applying FinaSU Linux 4.19 compatibility adaptations to $KSU_DIR"
 
 HAS_KERNEL_NOFAULT=0
