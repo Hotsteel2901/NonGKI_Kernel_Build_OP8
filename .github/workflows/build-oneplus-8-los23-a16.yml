@@ -1,7 +1,7 @@
-name: Build Oneplus 8 (LineageOS 23.2 A16) (KernelSU-xxksu+SUSFS Kernel)
+name: Build Oneplus 8 (LineageOS 24.0 A17) (KernelSU-xxksu+SUSFS Kernel)
 
 # ============================================================================
-# 可复用构建工作流（OnePlus 8 / LineageOS 23.2 A16）
+# 可复用构建工作流（OnePlus 8 / LineageOS 24.0 A17）
 #
 # 由 build-kernel.yml 通过 workflow_call 调用，3 个 VFS 后端开关以
 # inputs.* 传入（UI 控件定义在 build-kernel.yml / build-release.yml）。
@@ -102,7 +102,7 @@ env:
   EXTRA_CMDS : ""
 
   KERNEL_SOURCE : "https://github.com/LineageOS/android_kernel_oneplus_sm8250.git"
-  KERNEL_BRANCH : "lineage-23.2"
+  KERNEL_BRANCH : "lineage-24.0"
 
   CLANG_SOURCE : "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-Linux-X64.tar.xz"
   CLANG_BRANCH : ""
@@ -151,7 +151,7 @@ env:
   NEED_DTBO : false
   NEED_SAFE_DTBO : false
 
-  ROM_TEXT : "lineage23.2_a16"
+  ROM_TEXT : "lineage24.0_a17"
 
   # Other env
   PYTHON_VERSION: "3"
@@ -215,7 +215,7 @@ env:
 
 jobs:
   build-kernel:
-    name: Oneplus 8 (LineageOS 23.2 A16) (KernelSU-xxksu+SUSFS Kernel)
+    name: Oneplus 8 (LineageOS 24.0 A17) (KernelSU-xxksu+SUSFS Kernel)
     runs-on: ubuntu-latest
     outputs:
       build_sha: ${{ steps.build_sha.outputs.build_sha }}
