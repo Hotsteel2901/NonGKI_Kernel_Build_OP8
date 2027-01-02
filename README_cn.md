@@ -1,7 +1,7 @@
 # NonGKI_Kernel_Build_OP8
 
 基于 [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) 的 sample 分支格式，
-为 **OnePlus 8 (instantnoodle, 4.19.325-cip132-st16)** 的 **LineageOS 23.2 (Android 16)** 内核提供自动化编译。
+为 **OnePlus 8 (instantnoodle, 4.19.325-cip137)** 的 **LineageOS 24.0 (Android 17)** 内核提供自动化编译。
 
 ## 集成内容
 
@@ -42,7 +42,7 @@
 | `Patches/Droidspaces/*` | droidspaces.config (配置) + cgroup 前缀 cocci + xt_qtaguid panic 修复 cocci | patch-droidspaces 动作 |
 | `Patches/ZRAM/*` | LZ4 1.10.0 ARMv8 NEON 升级与 ZRAM 9 种扩展算法适配脚本 | 工作流自定义步骤 |
 
-> 说明: 补丁基于生成时 lineage-23.2 最新提交生成; 工作流使用**最新**内核源码
+> 说明: 补丁基于生成时 lineage-24.0 最新提交生成; 工作流使用**最新**内核源码
 > (不固定 checkout), 常规偏移下 `patch -p1` 自动应用。若 LineageOS 上游更新导致 reject, 请基于新 tip 重新生成:
 > ```bash
 > git diff <新base> -- <susfs相关文件> > Patches/Patch/susfs_patch_to_4.19.patch
@@ -121,7 +121,7 @@
 
 ## 关键配置项 (build-oneplus-8-los23-a16.yml)
 
-- `KERNEL_SOURCE/Branch`: LineageOS 官方仓库 `lineage-23.2`
+- `KERNEL_SOURCE/Branch`: LineageOS 官方仓库 `lineage-24.0`
 - `MERGE_CONFIG_FILES: vendor/oplus.config` — **必须保留** (schgm-flash.c 需要 CONFIG_OPLUS_SM8250_CHARGER)
 - `VFS_HYBRIDMOUNT / VFS_NOMOUNT` — 互斥, 详见上一节
 - `KERNELSU_AUTO_FORK: finasu` (`KERNELSU_METHOD: manual`) — 自动以 `--filter=blob:none` 拉取最新 `LyraVoid/FinaSU` `master` 分支并保留完整提交历史（计算 `KSU_VERSION = 30000 + count`）

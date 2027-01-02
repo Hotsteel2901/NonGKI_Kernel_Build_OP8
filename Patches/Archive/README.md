@@ -537,3 +537,13 @@ Base commit: 4238ee49a84b (techpack: audio: tfa98xx-v6: Prevent node being creat
   - NoMount 上游已发布 `v2.4.1`（工作流无参调用 `setup.sh` 自动跟随最新 tag）；DroidSpaces 升至 `v8.1.0`（无 4.19 新增内核配置要求）；HybridMount VFS 内核源码自 `v6.3.0`（`157ca21`）后无变动。
 - **FinaSU 原生 4.19 兼容层适配（`LyraVoid/FinaSU@5ad680c`）**：
   - 上游 FinaSU 新增 `kernel/compat/legacy.mk` 原生 Linux 4.19 内置支持，导致旧版 `apply_finasu_419.sh` 在 `sulog/event.c` 锚点处冲突。已更新 `Patches/FinaSU/apply_finasu_419.sh` 自动检测 `compat/legacy.mk`，原生模式下仅施加 OP8 4.19 CI 专属三项适配（`KSU_RUNNER_LD` 跳过失效 `ld.lld`、`CMD_SUSFS_SET_SUS_PATH_UID_FILTER` 分发、`hook/arm64/patch_memory.c` 的 `pud_sect`/`pmd_sect` 块映射支持），并保留对旧版 FinaSU 提交的回退逻辑。
+
+### 2027-01-02 LineageOS 内核分支迁移（`lineage-23.2` → `lineage-24.0` / Android 17）
+- **内核基线升级**：`LineageOS/android_kernel_oneplus_sm8250` 从 `lineage-23.2`（`98a7970af93b` / `v4.19.325-cip136`）切换至 **`lineage-24.0`**（基线 `592f8d58a29f` / `v4.19.325-cip137`，Android 17），同步更新工作流（`KERNEL_BRANCH: "lineage-24.0"`、`ROM_TEXT: "lineage24.0_a17"`、构建与发布说明）、`README.md`、`README_cn.md`、`Supported_list.md` 等文档（保留工作流文件名 `build-oneplus-8-los23-a16.yml` 以延续 GitHub Actions 历史与引用）。
+- **全面适配性检查（在 `lineage-24.0@592f8d58a29f` 真实内核树上实测）**：
+  - `kona-perf_defconfig` 新增 `CONFIG_FUSE_BPF=y` 与 `CONFIG_CMA_SYSFS=y`（`CONFIG_CFI_CLANG=y` / `CONFIG_LTO_CLANG=y` 保持不变）；`Makefile` 简化 Clang 警告开关，无冲突。
+  - 静态补丁 `--dry-run` 全部 0 失败通过：`susfs_patch_to_4.19.patch`、`hybridmount_patch_to_4.19.patch`、`finasu_susfs_inline_hooks_419.patch`、`resukisu_inline_hooks.patch`、`backslashxx_manual_hooks.patch`、`rkx-4.19.patch`、`qcacld3_frame_inject.patch`。
+  - `Patches/ZRAM/configure_zram_defconfig.sh` 与 `Patches/NetHunter/configure_nethunter_defconfig.sh` 均实测通过（`apply_nethunter_419.sh` 已原生兼容 LOS 24.0 `qca_vendor.h` / `wlan_hdd_cfg80211.c`）。
+- **踩坑修复（`Patches/ZRAM/apply_zram_algos_419.sh`）**：
+  - `lineage-24.0` 提交 `88679715b`（`BACKPORT: zram: default to lzo-rle instead of lzo`）原生回溯了 `crypto/lzo-rle.c`，并在 `drivers/block/zram/zcomp.c` 加入 `"lzo-rle"`、将 `drivers/block/zram/zram_drv.c` 的 `default_compressor` 改为 `"lzo-rle"`。
+  - 旧脚本仅匹配 `"lzo"` 且硬性断言 `! grep -q '"lzo-rle"' drivers/block/zram/zcomp.c`，在 `lineage-24.0` 上会导致 ZRAM 补丁阶段直接失败。已修复为同时兼容 `"lzo"` 与 `"lzo-rle"` 替换，并仅在内核树不存在 `crypto/lzo-rle.c` 时执行 `lzo-rle` 反向断言。

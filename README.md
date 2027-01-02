@@ -1,6 +1,6 @@
 # NonGKI_Kernel_Build_OP8
 
-Automated kernel build for **OnePlus 8 (instantnoodle, 4.19.325-cip132-st16)** with **LineageOS 23.2 (Android 16)**.
+Automated kernel build for **OnePlus 8 (instantnoodle, 4.19.325-cip137)** with **LineageOS 24.0 (Android 17)**.
 Formatted after [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) (sample branch).
 Chinese docs: [README_cn.md](README_cn.md)
 
@@ -39,7 +39,7 @@ Chinese docs: [README_cn.md](README_cn.md)
 | `Droidspaces/*` | `droidspaces.config` + 2 cocci scripts | patch-droidspaces action |
 | `ZRAM/*` | LZ4 1.10.0 ARMv8 NEON & ZRAM extra algorithms scripts | custom workflow step |
 
-> Patches are generated against the then-current lineage-23.2 tip; the workflow uses the
+> Patches are generated against the then-current lineage-24.0 tip; the workflow uses the
 > **latest** kernel source (no pinned checkout), so `patch -p1` applies them with normal offsets.
 > Regenerate after upstream changes:
 > ```bash
@@ -122,7 +122,7 @@ Two things here are deliberate and easy to get wrong:
 > `pull-requests`, `repository-projects`, `security-events`, `statuses`.
 
 ## Key settings (build-oneplus-8-los23-a16.yml)
-- `KERNEL_SOURCE/Branch`: LineageOS official repo, `lineage-23.2`
+- `KERNEL_SOURCE/Branch`: LineageOS official repo, `lineage-24.0`
 - `MERGE_CONFIG_FILES: vendor/oplus.config` — **required** (schgm-flash.c needs CONFIG_OPLUS_SM8250_CHARGER)
 - `VFS_HYBRIDMOUNT / VFS_NOMOUNT` — mutually exclusive, see the section above
 - `KERNELSU_AUTO_FORK: finasu` (`KERNELSU_METHOD: manual`) — clones `LyraVoid/FinaSU` `master` with `--filter=blob:none` so full commit history is preserved for `KSU_VERSION = 30000 + count`

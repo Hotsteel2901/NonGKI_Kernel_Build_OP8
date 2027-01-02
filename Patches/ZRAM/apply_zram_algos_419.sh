@@ -312,8 +312,8 @@ PY
 
 # [7/7] Update drivers/block/zram/zram_drv.c
 echo "[7/7] Updating drivers/block/zram/zram_drv.c"
-if grep -q 'static const char \*default_compressor = "lzo";' drivers/block/zram/zram_drv.c; then
-  sed -i 's/static const char \*default_compressor = "lzo";/static const char *default_compressor = CONFIG_ZRAM_DEF_COMP;/' drivers/block/zram/zram_drv.c
+if grep -Eq 'static const char \*default_compressor = "lzo(-rle)?";' drivers/block/zram/zram_drv.c; then
+  sed -i -E 's/static const char \*default_compressor = "lzo(-rle)?";/static const char *default_compressor = CONFIG_ZRAM_DEF_COMP;/' drivers/block/zram/zram_drv.c
 fi
 
 # Strict post-apply assertions
@@ -340,7 +340,9 @@ grep -q 'config CRYPTO_LZ4KD' crypto/Kconfig
 grep -q 'lz4kd.o' crypto/Makefile
 grep -q '"lz4k_oplus"' drivers/block/zram/zcomp.c
 grep -q '"lz4kd"' drivers/block/zram/zcomp.c
-! grep -q '"lzo-rle"' drivers/block/zram/zcomp.c
+if [ ! -f crypto/lzo-rle.c ]; then
+  ! grep -q '"lzo-rle"' drivers/block/zram/zcomp.c
+fi
 grep -q 'config ZRAM_DEF_COMP_LZ4K_OPLUS' drivers/block/zram/Kconfig
 grep -q 'CONFIG_ZRAM_DEF_COMP' drivers/block/zram/zram_drv.c
 
