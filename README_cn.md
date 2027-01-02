@@ -1,7 +1,7 @@
 # NonGKI_Kernel_Build_OP8 — Pure
 
 基于 [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) 的构建模板，
-为 **OnePlus 8 (instantnoodle, sm8250, 4.19.325-cip)** 的 **LineageOS 23.2 (Android 16)** 内核提供自动化编译。
+为 **OnePlus 8 (instantnoodle, sm8250, 4.19.325-cip)** 的 **LineageOS 24.0 (Android 17)** 内核提供自动化编译。
 
 **本分支（Pure）只产出"纯净内核"：不集成任何 root 实现**（无 KernelSU / BakaSU / SUSFS /
 Magisk / Apatch 预置），用于你自己用 Apatch、Magisk 等工具事后修补。
@@ -76,7 +76,7 @@ fastboot reboot
 
 | 变量 | 值 | 说明 |
 |---|---|---|
-| `KERNEL_SOURCE` / `KERNEL_BRANCH` | LineageOS `android_kernel_oneplus_sm8250` / `lineage-23.2` | 始终跟随最新 tip，不 pin |
+| `KERNEL_SOURCE` / `KERNEL_BRANCH` | LineageOS `android_kernel_oneplus_sm8250` / `lineage-24.0` | 始终跟随最新 tip，不 pin |
 | `DEFCONFIG_NAME` | `vendor/kona-perf_defconfig` | 另合并 `vendor/oplus.config`（`schgm-flash.c` 需要） |
 | `PACK_METHOD` | `HotSPatch2` | 由 `pack-process` 组装工具包 |
 | `KERNELSU_ENABLE` | `false` | 关掉 build-ready 里的 KSU 安装与 defconfig 写入 |
@@ -107,7 +107,7 @@ tag 格式 `<分支名>-v<版本>-<unix 时间戳>`，指向**本次实际编译
 - 构建需要 x86_64 环境（GitHub Actions 默认 runner 即可）；
 - dtb 由 `kona.dtb + kona-v2.dtb + kona-v2.1.dtb` 拼接为 `dtb.img`（与官方 DTB_SZ 一致），dtbo 不打包；
 - Pure 不含 SUSFS，因此没有路径/挂载隐藏能力；需要隐藏请用 root 分支；
-- 内核与 ROM 版本必须匹配（LineageOS 23.2 / Android 16）。
+- 内核与 ROM 版本必须匹配（LineageOS 24.0 / Android 16）。
 
 ## 鸣谢
 

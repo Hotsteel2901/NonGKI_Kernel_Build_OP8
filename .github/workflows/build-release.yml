@@ -98,11 +98,11 @@ jobs:
 
         | Device | Codename | Kernel | System | Android | Package | Root | SuSFS | Re:Kernel | BBG | DroidSpace |
         |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19 (`lineage-23.2`) | LineageOS 23.2 / AOSP-based | 16 | **HotSPatch2** | none (patch it yourself) | — | ✓ | ✓ | ✓ |
+        | OnePlus 8 | instantnoodle | 4.19 (`lineage-24.0`) | LineageOS 24.0 / AOSP-based | 17 | **HotSPatch2** | none (patch it yourself) | — | ✓ | ✓ | ✓ |
 
         **What is inside**
 
-        - **Kernel source**: `LineageOS/android_kernel_oneplus_sm8250` @ `lineage-23.2`
+        - **Kernel source**: `LineageOS/android_kernel_oneplus_sm8250` @ `lineage-24.0`
         - **Root**: **none**. This is a clean kernel — no KernelSU / BakaSU / SukiSU, no SuSFS.
           Patch `boot-patched.img` with **Magisk** or **APatch** if you want root later.
         - **VFS backend**: **Hybrid Mount** *or* **NoMount** — mutually exclusive, only one is compiled in. The backend actually included is listed in **Build info** at the bottom of this release.
@@ -142,7 +142,7 @@ jobs:
         > - The tool only replaces the kernel segment: ramdisk / dtb / cmdline / addresses are preserved, page size is re-aligned, the header SHA1 is recomputed, and any AVB footer is stripped (signature is invalid after modifying the kernel).
         > - **Keep your original `boot.img`** — it is your rollback path (`fastboot flash boot boot.img`).
         > - boot header **v3 / v4 (GKI)** is rejected with a clear error instead of producing a broken image.
-        > - The kernel must match your ROM version (built for LineageOS 23.2 / Android 16). First boot may take 5–10 minutes.
+        > - The kernel must match your ROM version (built for LineageOS 24.0 / Android 16). First boot may take 5–10 minutes.
 
         ---
 
@@ -150,11 +150,11 @@ jobs:
 
         | 设备 | 代号 | 内核 | 系统 | Android | 包格式 | Root | SuSFS | Re:Kernel | BBG | DroidSpace |
         |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19（`lineage-23.2`） | LineageOS 23.2 / 类原生 | 16 | **HotSPatch2** | 无（自行修补） | — | ✓ | ✓ | ✓ |
+        | OnePlus 8 | instantnoodle | 4.19（`lineage-24.0`） | LineageOS 24.0 / 类原生 | 17 | **HotSPatch2** | 无（自行修补） | — | ✓ | ✓ | ✓ |
 
         **包含内容**
 
-        - **内核源码**：`LineageOS/android_kernel_oneplus_sm8250` @ `lineage-23.2`
+        - **内核源码**：`LineageOS/android_kernel_oneplus_sm8250` @ `lineage-24.0`
         - **Root**：**没有**。这是纯净内核 —— 不含 KernelSU / BakaSU / SukiSU，也不含 SuSFS。
           需要 root 时，自行用 **Magisk** 或 **APatch** 修补 `boot-patched.img`。
         - **VFS 后端**：**Hybrid Mount** 或 **NoMount**，二者互斥，内核里只会编进其中一个。实际集成的是哪个，见本 Release 底部的 **构建信息**。
@@ -194,7 +194,7 @@ jobs:
         > - 工具只替换 boot.img 的 kernel 段：ramdisk / dtb / cmdline / 地址字段全部原样保留，按原镜像 page_size 重新对齐，重算 header 的 SHA1；若原镜像带 AVB footer 会被剥离（改内核后原签名必然失效）。
         > - **务必保留原始 `boot.img`** —— 它就是你的回滚路径（`fastboot flash boot boot.img`）。
         > - boot header **v3 / v4（GKI）** 会明确报错退出，不会产出坏镜像。
-        > - 内核必须与 ROM 版本匹配（本内核面向 LineageOS 23.2 / Android 16）。首次开机可能需要 5–10 分钟。
+        > - 内核必须与 ROM 版本匹配（本内核面向 LineageOS 24.0 / Android 16）。首次开机可能需要 5–10 分钟。
 
     steps:
       # Checkout the code

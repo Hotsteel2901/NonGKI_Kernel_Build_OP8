@@ -1,7 +1,7 @@
 # NonGKI_Kernel_Build_OP8 — Pure
 
 Automated kernel build for **OnePlus 8 (instantnoodle, sm8250, 4.19.325-cip)** with
-**LineageOS 23.2 (Android 16)**, formatted after
+**LineageOS 24.0 (Android 17)**, formatted after
 [JackA1ltman/NonGKI_Kernel_Build_2nd](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd).
 Chinese docs: [README_cn.md](README_cn.md)
 
@@ -80,7 +80,7 @@ Local builds need x86_64 and ≥ 8 GB RAM; never `-j8` when building on the phon
 
 | Variable | Value | Note |
 |---|---|---|
-| `KERNEL_SOURCE` / `KERNEL_BRANCH` | LineageOS `android_kernel_oneplus_sm8250` / `lineage-23.2` | always tracks the latest tip |
+| `KERNEL_SOURCE` / `KERNEL_BRANCH` | LineageOS `android_kernel_oneplus_sm8250` / `lineage-24.0` | always tracks the latest tip |
 | `DEFCONFIG_NAME` | `vendor/kona-perf_defconfig` | merged with `vendor/oplus.config` (`schgm-flash.c` needs it) |
 | `PACK_METHOD` | `HotSPatch2` | assembled by `pack-process` |
 | `KERNELSU_ENABLE` | `false` | disables the KSU install and defconfig writes in `build-ready` |
@@ -112,7 +112,7 @@ Tags are `<branch>-v<version>-<unix-ts>` and point at the commit that was actual
 - Build host must be x86_64 (GitHub-hosted runners are fine);
 - `dtb.img` is `kona.dtb + kona-v2.dtb + kona-v2.1.dtb` (matches the official DTB_SZ); dtbo is not packaged;
 - No SUSFS on `Pure`, so no path/mount hiding — use a root branch if you need that;
-- Kernel and ROM versions must match (LineageOS 23.2 / Android 16).
+- Kernel and ROM versions must match (LineageOS 24.0 / Android 16).
 
 ## Credits
 
