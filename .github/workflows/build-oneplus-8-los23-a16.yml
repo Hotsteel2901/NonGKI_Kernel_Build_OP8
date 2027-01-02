@@ -363,7 +363,7 @@ jobs:
           else
             # SUSFS 关闭：改用 syscall（手动）钩子回退
             cp /tmp/Patches/syscall_hook_patches.sh ./
-            bash syscall_hook_patches.sh ./
+            DEFCONFIG_PATH="./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}" bash syscall_hook_patches.sh ./
             rm -f syscall_hook_patches.sh
             echo "[+] KernelSU syscall hooks patched (SUSFS disabled)."
           fi
