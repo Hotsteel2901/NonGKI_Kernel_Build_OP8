@@ -1,7 +1,7 @@
 # SUSFS-LKM 的 4.19 适配
 
 本目录用于把 **SUSFS 做成可加载内核模块（LKM）** 的源码适配到 OnePlus 8 的
-**4.19.325 non-GKI（LineageOS 23.2 / kona-perf_defconfig）**。
+**4.19.325 non-GKI（LineageOS 24.0 / kona-perf_defconfig）**。
 
 - 源码来源：`https://github.com/Hotsteel2901/susfs4ksu-lkm`（fork 自 `inforcqb/susfs4ksu-lkm`），
   分支 **`legacy`**（上游为 pre-5.10 准备的移植起点）。
@@ -11,7 +11,7 @@
 > ⚠️ 上游 `legacy` 分支**明确声明未构建、未测试、无二进制**（`LEGACY_PORTING.md`）。
 > 本目录的补丁是 4.19 适配的产物：以编译报错为输入逐条补齐。
 >
-> **当前状态（本地已验证）**：在 lineage-23.2 的 4.19 树上（defconfig + oplus + droidspaces
+> **当前状态（本地已验证）**：在 lineage-24.0 的 4.19 树上（defconfig + oplus + droidspaces
 > + `KPROBES/KRETPROBES/FTRACE_SYSCALLS`）**完整编译通过，0 error**，产出
 > `fs/susfs_guard_lkm.o` → `susfs_guard_lkm.ko`（clang-14 实测；CI 用 clang-18）。
 > 加载/运行期（ksud 解析符号 + 真机功能）仍需真机验证。
